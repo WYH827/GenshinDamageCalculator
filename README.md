@@ -4,6 +4,8 @@
 
 **在线使用：[wyh827.github.io/GenshinDamageCalculator](https://wyh827.github.io/GenshinDamageCalculator/)**
 
+**当前版本 1.1** · [更新日志](CHANGELOG.md)
+
 [作者 GitHub](https://github.com/WYH827) · [B站主页](https://space.bilibili.com/544854596) · [反馈问题](https://github.com/WYH827/GenshinDamageCalculator/issues)
 
 > 关注@WYH827喵~

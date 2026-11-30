@@ -20,6 +20,7 @@ import {
   MAIN_SLOTS,
   charName,
   CHARACTER_LEVELS,
+  SKILL_GROUPS,
   type MainStats,
   type Project,
 } from "./model";
@@ -28,14 +29,21 @@ import {
   applyBatchQuickImport,
   type ImportMapping,
   defaultImportOptions,
+  selectedBatchOptions,
   importedStatLabel,
   parseEnkaImport,
   parseGoodImport,
   type ImportAccount,
+  type ImportedCharacter,
   type QuickImportOptions,
 } from "./quick-import";
 import type { Update } from "./sections";
 export const LAST_ENKA_UID_KEY = "teyvat-studio.last-enka-uid";
+function skillLevelPreview(levels: ImportedCharacter["skillLevels"]) {
+  return levels
+    ? SKILL_GROUPS.map((group) => levels[group] ?? "—").join("-")
+    : "未提供可识别的技能等级";
+}
 
 export default function QuickImport({
   project,
@@ -81,6 +89,20 @@ export default function QuickImport({
     [],
   );
   const source = account?.characters.find((c) => c.key === sourceKey);
+  const batchCount =
+    batch && account
+      ? mappings.filter((m) => {
+          const character = account.characters.find(
+            (c) => c.key === m.sourceKey,
+          );
+          return (
+            character &&
+            Object.values(selectedBatchOptions(character, batchOptions)).some(
+              Boolean,
+            )
+          );
+        }).length
+      : 0;
   const select = (data: ImportAccount) => {
     setAccount(data);
     setMappings(
@@ -438,6 +460,10 @@ export default function QuickImport({
                           · {row.constellation ?? "?"}命
                         </span>
                         <span>
+                          技能等级（普攻-战技-大招） ·{" "}
+                          {skillLevelPreview(row.skillLevels)}
+                        </span>
+                        <span>
                           <EquipmentVisual
                             kind="weapon"
                             urls={
@@ -462,6 +488,7 @@ export default function QuickImport({
                 {Object.entries({
                   characterName: "角色名称",
                   characterLevel: "角色等级",
+                  skillLevels: "技能等级",
                   characterConstellation: "角色命座",
                   characterBase: "角色基础三维",
                   characterAvatar: "角色头像",
@@ -585,6 +612,14 @@ export default function QuickImport({
                           : `${source.level}级`,
                         source.level === undefined ||
                           !CHARACTER_LEVELS.includes(source.level),
+                      )}
+                      {option(
+                        "skillLevels",
+                        "导入技能等级",
+                        source.skillLevels
+                          ? `普攻-战技-大招：${skillLevelPreview(source.skillLevels)}（基础等级）${SKILL_GROUPS.some((g) => source.skillLevels?.[g] === undefined) ? "，缺失项保留原值" : ""}`
+                          : skillLevelPreview(undefined),
+                        !source.skillLevels,
                       )}
                       {option(
                         "characterConstellation",
@@ -721,7 +756,7 @@ export default function QuickImport({
           disabled={
             loading ||
             (batch
-              ? !mappings.some((m) => m.sourceKey)
+              ? !batchCount
               : !source || !Object.values(options).some(Boolean))
           }
           onClick={() => {
@@ -734,9 +769,7 @@ export default function QuickImport({
                   batchOptions,
                 );
                 update(() => next);
-                onImported(
-                  `已批量导入${mappings.filter((m) => m.sourceKey).length}个角色`,
-                );
+                onImported(`已批量导入${batchCount}个角色`);
                 onClose();
               } catch (e) {
                 setError((e as Error).message);
@@ -748,7 +781,7 @@ export default function QuickImport({
               const next = applyQuickImport(project, source, targetId, options);
               update(() => next);
               onImported(
-                `已将${source.name}的所选装备导入${charName(
+                `已将${source.name}的所选数据导入${charName(
                   project.characters.find((c) => c.id === targetId)!,
                   project.characters.findIndex((c) => c.id === targetId),
                 )}`,

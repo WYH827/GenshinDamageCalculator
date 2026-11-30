@@ -3,6 +3,8 @@ import {
   parseGoodImport,
   parseEnkaImport,
   applyQuickImport,
+  applyBatchQuickImport,
+  defaultImportOptions,
 } from "./quick-import";
 import { newProject, effect, skill } from "./model";
 import { parseProject } from "./storage";
@@ -93,6 +95,76 @@ function enka() {
   };
 }
 describe("GGScanner and Enka quick import", () => {
+  it("imports invested Enka levels by avatar and depot, ignoring constellation upgrades and unrelated skills", () => {
+    const characters = parseEnkaImport({
+      avatarInfoList: [
+        {
+          avatarId: 10000021,
+          skillDepotId: 2101,
+          skillLevelMap: { 10017: 9, 10032: 8, 10041: 6, 99999: 10 },
+          proudSkillExtraLevelMap: { 2132: 3, 2139: 3 },
+        },
+        {
+          avatarId: 10000005,
+          skillDepotId: 503,
+          skillLevelMap: { 10088: 10, 100542: 7, 10087: 4 },
+        },
+        {
+          avatarId: 10000005,
+          skillDepotId: 99999,
+          skillLevelMap: { 100540: 10, 10067: 8, 10068: 9 },
+        },
+      ],
+    }).characters;
+    expect(characters.map((c) => c.skillLevels)).toEqual([
+      { 普攻: 6, 战技: 8, 大招: 9 },
+      { 普攻: 7, 战技: 4, 大招: 10 },
+      undefined,
+    ]);
+    expect(defaultImportOptions(characters[0])).toMatchObject({
+      skillLevels: true,
+      artifacts: false,
+    });
+    expect(defaultImportOptions(characters[2]).skillLevels).toBe(false);
+  });
+  it("merges partial GOOD levels into mapped slots, skips missing levels, and honors opt-out", () => {
+    const account = parseGoodImport({
+      format: "GOOD",
+      version: 3,
+      characters: [
+        { key: "Amber", talent: { auto: 1, skill: 8.5, burst: 15 } },
+        { key: "Bennett", talent: { auto: 0, burst: 16 } },
+      ],
+    });
+    const p = newProject(),
+      [a, b] = p.characters;
+    b.skillLevels = { 普攻: 9, 战技: 6, 大招: 2 };
+    const [amber, bennett] = account.characters;
+    expect(amber.skillLevels).toEqual({ 普攻: 1, 大招: 15 });
+    expect(bennett.skillLevels).toBeUndefined();
+    const onlyLevels = Object.fromEntries(
+      Object.keys(defaultImportOptions()).map((k) => [k, k === "skillLevels"]),
+    );
+    const next = applyBatchQuickImport(
+      p,
+      account,
+      [
+        { sourceKey: amber.key, targetId: b.id },
+        { sourceKey: bennett.key, targetId: a.id },
+      ],
+      onlyLevels,
+    );
+    expect(next.characters[1]).toEqual({
+      ...b,
+      skillLevels: { 普攻: 1, 战技: 6, 大招: 15 },
+    });
+    expect(next.characters[0]).toEqual(a);
+    const disabled = applyQuickImport(p, amber, b.id, {
+      characterName: true,
+      skillLevels: false,
+    });
+    expect(disabled.characters[1].skillLevels).toEqual(b.skillLevels);
+  });
   it("parses GOOD v3 equipped gear and sums substats without counting inactive rolls", () => {
     const raw = good();
     raw.artifacts.push({ ...artifact(), location: "" });

@@ -8,6 +8,9 @@ import {
   mainOptions,
   MAIN_STAT_VALUES,
   CHARACTER_LEVELS,
+  SKILL_GROUPS,
+  LEVELS,
+  type SkillGroup,
   starsForLevel,
   type CharacterElement,
   uid,
@@ -25,6 +28,7 @@ type MainValue = {
   full?: boolean;
 };
 export type ImportedCharacter = {
+  skillLevels?: Partial<Record<SkillGroup, number>>;
   avatarUrl?: string;
   baseStats?: { hp: number; atk: number; def: number };
   baseStatsNote?: string;
@@ -117,6 +121,18 @@ const num = z.number().finite().nonnegative();
 const int = num.int();
 const text = z.string().max(200);
 const statSchema = z.object({ key: text, value: num });
+// Both sources report invested levels. Enka's extra proud-skill levels belong to effects.
+function readSkillLevels(raw: unknown, keys: readonly (number | string)[]) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const data = raw as Record<string, unknown>;
+  const levels: Partial<Record<SkillGroup, number>> = {};
+  for (const [i, group] of SKILL_GROUPS.entries()) {
+    const level = data[keys[i]];
+    if (typeof level === "number" && LEVELS.includes(level))
+      levels[group] = level;
+  }
+  return Object.keys(levels).length ? levels : undefined;
+}
 const goodArtifact = z.object({
   slotKey: text,
   setKey: text.optional(),
@@ -142,6 +158,7 @@ const goodSchema = z.object({
         key: text.min(1),
         level: int.optional(),
         constellation: int.max(6).optional(),
+        talent: z.unknown().optional(),
         element: text.optional(),
       }),
     )
@@ -156,6 +173,7 @@ const characterRef = reference.characters as Record<
     name: string;
     key: string;
     Element?: string;
+    SkillOrder: number[];
     SideIconName?: string;
     BaseProps?: Record<string, number>;
     PropGrowCurves?: Record<string, number>;
@@ -163,6 +181,11 @@ const characterRef = reference.characters as Record<
     Costumes?: Record<string, { SideIconName?: string }>;
   }
 >;
+const multiDepotAvatars = new Set(
+  Object.keys(characterRef)
+    .filter((key) => key.includes("-"))
+    .map((key) => key.split("-")[0]),
+);
 const elementNames: Record<string, CharacterElement> = {
   Fire: "火",
   Ice: "冰",
@@ -505,10 +528,7 @@ const locationOf = (v: unknown) =>
     : "";
 export function parseGoodImport(input: unknown): ImportAccount {
   const data = goodSchema.parse(input),
-    chars = new Map<
-      string,
-      { key: string; level?: number; element?: string; constellation?: number }
-    >();
+    chars = new Map<string, NonNullable<typeof data.characters>[number]>();
   for (const c of data.characters ?? []) {
     if (chars.has(c.key)) throw new Error(`重复角色：${c.key}`);
     chars.set(c.key, c);
@@ -522,10 +542,11 @@ export function parseGoodImport(input: unknown): ImportAccount {
   return {
     source: "GOOD",
     name: data.source ?? "GGScanner",
-    characters: [...chars.values()].map((c) => {
+    characters: [...chars.values()].map(({ talent, ...c }) => {
       const ref = Object.values(characterRef).find((r) => r.key === c.key);
       const row: ImportedCharacter = {
         ...c,
+        skillLevels: readSkillLevels(talent, ["auto", "skill", "burst"]),
         avatarUrl: portrait(ref),
         element: elementNames[ref?.Element ?? ""] ?? c.element,
         name:
@@ -587,11 +608,12 @@ export function parseEnkaImport(input: unknown): ImportAccount {
           z.object({
             avatarId: int,
             skillDepotId: int.optional(),
+            skillLevelMap: z.unknown().optional(),
             costumeId: int.optional(),
             fightPropMap: z.record(z.string(), z.number().finite()).optional(),
             talentIdList: z.array(int).max(6).default([]),
             propMap: z.record(z.string(), z.unknown()).optional(),
-            equipList: z.array(z.unknown()).max(6),
+            equipList: z.array(z.unknown()).max(6).optional(),
           }),
         )
         .max(100)
@@ -606,9 +628,14 @@ export function parseEnkaImport(input: unknown): ImportAccount {
     source: "Enka",
     name: data.playerInfo?.nickname ?? "Enka 展柜",
     characters: data.avatarInfoList.map((c, i) => {
-      const ref =
-        characterRef[`${c.avatarId}-${c.skillDepotId}`] ??
-        characterRef[String(c.avatarId)];
+      const variant = characterRef[`${c.avatarId}-${c.skillDepotId}`];
+      const ref = variant ?? characterRef[String(c.avatarId)];
+      // A traveler's generic record may describe a different element.
+      const skillOrder =
+        variant?.SkillOrder ??
+        (!multiDepotAvatars.has(String(c.avatarId))
+          ? ref?.SkillOrder
+          : undefined);
       const level = z
         .object({ val: z.coerce.number().finite() })
         .safeParse(c.propMap?.["4001"]);
@@ -619,9 +646,11 @@ export function parseEnkaImport(input: unknown): ImportAccount {
         name: ref?.name ?? `角色 ${c.avatarId}`,
         level: level.success ? level.data.val : undefined,
         constellation: c.talentIdList.length,
+        skillLevels: skillOrder && readSkillLevels(c.skillLevelMap, skillOrder),
       };
-      const equips = c.equipList.map((e) => enkaEquip.safeParse(e));
+      const equips = (c.equipList ?? []).map((e) => enkaEquip.safeParse(e));
       try {
+        if (!c.equipList) throw new Error("来源未提供装备列表");
         if (equips.some((e) => !e.success))
           throw new Error("圣遗物装备数据不完整");
         row.artifacts = combineArtifacts(
@@ -825,6 +854,8 @@ export function applyQuickImport(
     throw new Error("来源角色等级不在1～90/95/100范围内");
   if (o.characterConstellation && source.constellation === undefined)
     throw new Error("来源未提供角色命座");
+  if (o.skillLevels && !source.skillLevels)
+    throw new Error("来源未提供可识别的技能等级");
   if (o.characterBase && !source.baseStats)
     throw new Error("来源未提供可靠角色基础属性");
   return {
@@ -848,6 +879,17 @@ export function applyQuickImport(
                 }
               : {}),
             ...(o.characterName ? { name: source.name } : {}),
+            ...(o.skillLevels
+              ? {
+                  skillLevels: {
+                    普攻: 1,
+                    战技: 1,
+                    大招: 1,
+                    ...c.skillLevels,
+                    ...source.skillLevels,
+                  },
+                }
+              : {}),
             ...(o.characterLevel
               ? { level: source.level!, stars: starsForLevel(source.level!) }
               : {}),
@@ -920,6 +962,7 @@ export type QuickImportOptions = Partial<
     | "weaponSubstats"
     | "characterName"
     | "characterLevel"
+    | "skillLevels"
     | "characterConstellation"
     | "characterBase"
     | "characterAvatar"
@@ -944,6 +987,7 @@ export function defaultImportOptions(
     characterLevel:
       source?.level !== undefined && CHARACTER_LEVELS.includes(source.level),
     characterConstellation: source?.constellation !== undefined,
+    skillLevels: !!source?.skillLevels,
     characterBase: !!source?.baseStats,
     characterAvatar: !!source?.avatarUrl,
     characterElement: Object.values(elementNames).includes(
@@ -977,6 +1021,16 @@ function activatedSetIcons(pieces: { setName?: string; setIcon?: string }[]) {
   ).flatMap(([, s]) => (s.icon ? [s.icon] : []));
 }
 export type ImportMapping = { targetId: string; sourceKey: string };
+export function selectedBatchOptions(
+  source: ImportedCharacter,
+  enabled: QuickImportOptions = {},
+) {
+  const options = defaultImportOptions(source);
+  for (const key of Object.keys(options) as (keyof QuickImportOptions)[]) {
+    options[key] = options[key] && enabled[key] !== false;
+  }
+  return options;
+}
 export function applyBatchQuickImport(
   p: Project,
   account: ImportAccount,
@@ -990,15 +1044,18 @@ export function applyBatchQuickImport(
     new Set(rows.map((m) => m.sourceKey)).size !== rows.length
   )
     throw new Error("每个来源角色与计算器角色只能匹配一次");
-  return rows.reduce((next, m) => {
+  const result = rows.reduce((next, m) => {
     const source = account.characters.find((c) => c.key === m.sourceKey);
     if (!source) throw new Error("来源角色不存在");
-    const options = defaultImportOptions(source);
-    if (enabled)
-      for (const key of Object.keys(options) as (keyof QuickImportOptions)[])
-        options[key] = options[key] && enabled[key] !== false;
-    return applyQuickImport(next, source, m.targetId, options);
+    const options = selectedBatchOptions(source, enabled);
+    if (!p.characters.some((c) => c.id === m.targetId))
+      throw new Error("目标角色不存在");
+    return Object.values(options).some(Boolean)
+      ? applyQuickImport(next, source, m.targetId, options)
+      : next;
   }, p);
+  if (result === p) throw new Error("所选角色没有可导入的勾选项");
+  return result;
 }
 function goodSetName(key?: string) {
   if (!key) return undefined;

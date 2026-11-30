@@ -8,7 +8,7 @@ const good = {
   version: 3,
   source: "yas-GOODScanner",
   characters: [
-    { key: "Amber", level: 90 },
+    { key: "Amber", level: 90, talent: { auto: 10, skill: 8, burst: 9 } },
     { key: "Bennett", level: 80 },
   ],
   weapons: [
@@ -59,6 +59,10 @@ test("GOOD preview, independent checkboxes, target slots, cancel, exact artifact
   await page.getByRole("button", { name: "快速导入", exact: true }).click();
   await loadFile(page);
   const dialog = page.getByRole("dialog");
+  await expect(
+    dialog.getByLabel("导入技能等级", { exact: true }),
+  ).toBeChecked();
+  await expect(dialog).toContainText("10-8-9");
   await expect(dialog.getByLabel("来源角色", { exact: true })).toContainText(
     "安柏",
   );
@@ -68,6 +72,9 @@ test("GOOD preview, independent checkboxes, target slots, cancel, exact artifact
     "564.7837244",
   );
   await dialog.getByLabel("来源角色", { exact: true }).selectOption("Bennett");
+  await expect(
+    dialog.getByLabel("导入技能等级", { exact: true }),
+  ).toBeDisabled();
   await expect(
     dialog.getByLabel("导入武器主词条", { exact: true }),
   ).toBeDisabled();
@@ -133,6 +140,11 @@ test("GOOD preview, independent checkboxes, target slots, cancel, exact artifact
   expect(after.artifacts).toEqual(before.artifacts);
   expect(after.weapons[0].atk).toBe(111);
   expect(after.characters[1].name).toBe("安柏");
+  expect(after.characters[1].skillLevels).toEqual({
+    普攻: 10,
+    战技: 8,
+    大招: 9,
+  });
   expect(after.characters.filter((_: unknown, i: number) => i !== 1)).toEqual(
     before.characters.filter((_: unknown, i: number) => i !== 1),
   );
@@ -146,6 +158,8 @@ test("Enka UID response, hidden showcase and HTTP failures, invalid JSON and can
     avatarInfoList: [
       {
         avatarId: 10000021,
+        skillLevelMap: { 10017: 9, 10041: 7, 10032: 8 },
+        proudSkillExtraLevelMap: { 2132: 3 },
         propMap: { "4001": { val: "90" } },
         equipList: [
           {
@@ -207,6 +221,9 @@ test("Enka UID response, hidden showcase and HTTP failures, invalid JSON and can
   });
   await page.getByRole("button", { name: "确认导入", exact: true }).click();
   await expect.poll(async () => (await saved(page)).weapons[0].atk).toBe(674);
+  await expect
+    .poll(async () => (await saved(page)).characters[0].skillLevels)
+    .toEqual({ 普攻: 7, 战技: 8, 大招: 9 });
   await page.getByRole("button", { name: "快速导入", exact: true }).click();
   await page.getByRole("tab", { name: "Enka UID" }).click();
   await chooseEnkaProvider(page, "cloudflare");

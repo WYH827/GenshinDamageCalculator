@@ -222,7 +222,14 @@ describe("quick import defaults and set names", () => {
     const raw = {
       format: "GOOD",
       version: 1,
-      characters: [{ key: "Amber", level: 90, constellation: 2 }],
+      characters: [
+        {
+          key: "Amber",
+          level: 90,
+          constellation: 2,
+          talent: { auto: 6, skill: 8, burst: 10 },
+        },
+      ],
       artifacts: ["flower", "plume", "sands", "goblet", "circlet"].map(
         (slotKey, i) => ({
           slotKey,

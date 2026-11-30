@@ -122,7 +122,9 @@ export function resolvePanelsFromEffects(
     ),
   );
   function leveled(e: Effect, context: "outside" | "live"): Effect {
-    const s = levelOwners.get(e.sourceId + ":" + e.id);
+    const s = e.levelSkillId
+      ? p.skills.find((s) => s.id === e.levelSkillId)
+      : levelOwners.get(e.sourceId + ":" + e.id);
     if (!s || !e.levelValues) return e;
     const row = levelEffectRow(e, level(s.characterId, skillGroup(s), context));
     return {

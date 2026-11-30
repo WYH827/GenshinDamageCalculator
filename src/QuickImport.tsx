@@ -30,6 +30,8 @@ import {
   type ImportMapping,
   defaultImportOptions,
   selectedBatchOptions,
+  matchImportSlots,
+  moveImportSlot,
   importedStatLabel,
   parseEnkaImport,
   parseGoodImport,
@@ -105,12 +107,7 @@ export default function QuickImport({
       : 0;
   const select = (data: ImportAccount) => {
     setAccount(data);
-    setMappings(
-      project.characters.map((c, i) => ({
-        targetId: c.id,
-        sourceKey: data.characters[i]?.key ?? "",
-      })),
-    );
+    setMappings(matchImportSlots(project.characters, data.characters));
     setBatchOptions({});
     setSourceKey(data.characters[0]?.key ?? "");
     setOptions(defaultImportOptions(data.characters[0]));
@@ -403,6 +400,9 @@ export default function QuickImport({
           {batch ? (
             <div className="batch-import-mappings">
               {mappings.map((m, i) => {
+                const target = project.characters.find(
+                  (c) => c.id === m.targetId,
+                )!;
                 const row = account.characters.find(
                   (c) => c.key === m.sourceKey,
                 );
@@ -410,17 +410,16 @@ export default function QuickImport({
                   <section className="batch-import-row" key={m.targetId}>
                     <CharacterVisual
                       character={{
-                        ...project.characters[i],
-                        name: row?.name ?? project.characters[i].name,
-                        avatarUrl: row?.avatarUrl,
+                        ...target,
+                        name: row?.name ?? target.name,
+                        avatarUrl: row?.avatarUrl ?? target.avatarUrl,
                         element: (row?.element ??
-                          project.characters[i]
-                            .element) as Project["characters"][number]["element"],
+                          target.element) as Project["characters"][number]["element"],
                       }}
                       index={i}
                     />
                     <Field
-                      label={`导入到角色${i + 1} · ${charName(project.characters[i], i)}`}
+                      label={`导入到角色${i + 1} · ${charName(target, project.characters.indexOf(target))}`}
                     >
                       <select
                         aria-label={`批量来源角色${i + 1}`}
@@ -451,6 +450,21 @@ export default function QuickImport({
                         ))}
                       </select>
                     </Field>
+                    <div className="batch-order-controls">
+                      {([-1, 1] as const).map((by) => (
+                        <button
+                          key={by}
+                          className="btn small-btn"
+                          disabled={!mappings[i + by]}
+                          aria-label={`角色${i + 1}${by < 0 ? "上移" : "下移"}`}
+                          onClick={() =>
+                            setMappings((old) => moveImportSlot(old, i, by))
+                          }
+                        >
+                          {by < 0 ? "↑ 上移" : "↓ 下移"}
+                        </button>
+                      ))}
+                    </div>
                     {row && (
                       <div className="batch-import-summary">
                         <span>
@@ -519,7 +533,7 @@ export default function QuickImport({
                 ))}
               </div>
               <p className="input-note">
-                默认导入全部可用信息；缺失项保留目标值。每个来源角色只能选择一次。
+                同名角色自动匹配，其余槽位默认跳过，可手动选择来源。上移或下移会连同目标角色一起调整队伍顺序，确认导入后生效。
               </p>
             </div>
           ) : (

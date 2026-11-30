@@ -4502,3 +4502,13 @@ select:disabled {
 
 .timeline-row.rank-locked { background:#eef0ec; color:#788274; filter:grayscale(.9); }
 .timeline-row.rank-locked .event-kind-badge { text-decoration:none; background:#e1e5df; }
+
+.batch-order-controls { grid-column:2; display:flex; gap:8px; }
+.skill-import-rows { display:grid; gap:8px; max-height:55vh; overflow:auto; padding:2px; }
+.skill-import-row { border:1px solid var(--border); border-radius:8px; padding:10px 12px; }
+.skill-import-row > label { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.skill-import-row small,.skill-import-row p { color:#6a7864; font-size:12px; }
+.skill-import-row details { margin:7px 0; font-size:12px; }
+.skill-import-levels {display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:4px;padding:8px;}
+.effect-fold-actions { flex-wrap:wrap; }
+@media(max-width:600px){ .batch-order-controls {grid-column:1/-1;} .effect-category .global-card {flex-wrap:wrap;} .effect-category .global-content {min-width:45%;} }

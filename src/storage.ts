@@ -297,6 +297,7 @@ const effectSchema = z
     formulas: formulaRulesSchema,
     stacks: stacksSchema.optional(),
     timingPreset: timingPresetSchema.optional(),
+    levelSkillId: id.optional(),
     levelValues: z
       .array(
         z.object({
@@ -438,6 +439,7 @@ const projectSchema = z
   .object({
     version: z.literal(1),
     starStackVersion: z.literal(2).optional(),
+    nameMode: z.enum(["auto", "custom"]).optional(),
     name: text,
     characters: z.array(characterSchema).length(4),
     initialCharacterId: id.optional(),
@@ -917,6 +919,9 @@ export function applyCharacterBundle(
       sourceId: targetId,
       variableCharacterId: remapChar(e.variableCharacterId),
       targetIds: [...new Set(e.targetIds.map(remapChar))],
+      levelSkillId: e.levelSkillId
+        ? (remapSkill(e.levelSkillId) ?? e.levelSkillId)
+        : undefined,
       boundSkillIds: e.boundSkillIds?.flatMap((id) => remapSkill(id) ?? []),
       skillFilter:
         e.skillFilter && remapSkill(e.skillFilter.id)

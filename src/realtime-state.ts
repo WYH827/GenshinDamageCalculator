@@ -398,8 +398,9 @@ export function realtimeTimeline(
     if (!e.realtime || (!e.levelValues && !hasDurationModifiers)) return e;
     const active = [...globals, ...activeNow()];
     const resolver = resolvePanelsFromEffects(p, eventId, active);
-    const owner =
-      entry.kind === "skill" && p.skills.find((s) => s.id === entry.ownerId);
+    const owner = e.levelSkillId
+      ? p.skills.find((s) => s.id === e.levelSkillId)
+      : entry.kind === "skill" && p.skills.find((s) => s.id === entry.ownerId);
     let duration = e.realtime.duration;
     if (owner && e.levelValues)
       duration = levelEffectRow(

@@ -72,7 +72,15 @@ export function effectCatalog(p: Project): CatalogEffect[] {
     ["skill", p.skills],
   ] as const)
     for (const owner of sortedEquipment<Talent>(owners, p.characters))
-      for (const e of owner.effects)
+      for (const e of owner.effects) {
+        const name = defaultEffectName(
+          p.characters,
+          owner.characterId,
+          EFFECT_SOURCE_LABELS[kind],
+          owner.name,
+          e,
+          owner.effects,
+        );
         rows.push({
           key: `${kind}-${owner.id}-${e.id}`,
           kind,
@@ -84,24 +92,12 @@ export function effectCatalog(p: Project): CatalogEffect[] {
               p.characters.find((c) => c.id === owner.characterId)!,
               e,
             ),
-          effect: namedEffect(
-            { ...e, sourceId: owner.characterId },
-            defaultEffectName(
-              p.characters,
-              owner.characterId,
-              EFFECT_SOURCE_LABELS[kind],
-              owner.name,
-            ),
-          ),
-          defaultName: defaultEffectName(
-            p.characters,
-            owner.characterId,
-            EFFECT_SOURCE_LABELS[kind],
-            owner.name,
-          ),
+          effect: namedEffect({ ...e, sourceId: owner.characterId }, name),
+          defaultName: name,
           source: `${character(owner.characterId)} · ${EFFECT_SOURCE_LABELS[kind]}「${owner.name || "未命名"}」`,
           automatic: isGlobalEffect(e),
         });
+      }
   for (const [kind, effects] of [
     ["global", p.globals],
     ["custom", p.customEffects ?? []],
@@ -110,29 +106,27 @@ export function effectCatalog(p: Project): CatalogEffect[] {
       (a, b) =>
         p.characters.findIndex((c) => c.id === a.sourceId) -
         p.characters.findIndex((c) => c.id === b.sourceId),
-    ))
+    )) {
+      const name = defaultEffectName(
+        p.characters,
+        kind === "global" ? "" : e.sourceId,
+        EFFECT_SOURCE_LABELS[kind],
+        "",
+        e,
+        effects,
+      );
       rows.push({
         key: `${kind}-${e.id}`,
         kind,
-        effect: namedEffect(
-          kind === "global" ? environmentEffect(e) : e,
-          defaultEffectName(
-            p.characters,
-            kind === "global" ? "" : e.sourceId,
-            EFFECT_SOURCE_LABELS[kind],
-          ),
-        ),
-        defaultName: defaultEffectName(
-          p.characters,
-          kind === "global" ? "" : e.sourceId,
-          EFFECT_SOURCE_LABELS[kind],
-        ),
+        effect: namedEffect(kind === "global" ? environmentEffect(e) : e, name),
+        defaultName: name,
         source:
           kind === "global"
             ? EFFECT_SOURCE_LABELS[kind]
             : `${e.sourceId ? character(e.sourceId) : "无对象"} · ${EFFECT_SOURCE_LABELS[kind]}`,
         automatic: isGlobalEffect(e, kind === "global"),
       });
+    }
   return rows;
 }
 export function timingPreset(e: Effect): EffectTimingPreset {

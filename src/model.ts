@@ -462,6 +462,7 @@ export type LevelEffectValue = {
   duration: number | null;
 };
 export type Effect = {
+  levelSkillId?: string;
   levelValues?: LevelEffectValue[];
   levelGroups?: SkillGroup[];
   durationTarget?: string;
@@ -706,6 +707,7 @@ export type TimelineEvent = (
 export type Project = {
   version: 1;
   starStackVersion?: 2;
+  nameMode?: "auto" | "custom";
   name: string;
   initialCharacterId: string;
   characters: Character[];
@@ -967,10 +969,26 @@ export function availableTimeline(p: Project) {
 }
 export const endTime = (p: Project) => timelineEnd(availableTimeline(p));
 export function deleteSkill(p: Project, id: string): Project {
-  const clean = (e: Effect): Effect =>
-    e.boundSkillIds?.includes(id)
+  const source = p.skills.find((s) => s.id === id);
+  const owner = source && p.characters.find((c) => c.id === source.characterId);
+  const clean = (effect: Effect): Effect => {
+    let e = effect;
+    if (e.levelSkillId === id && e.levelValues && source && owner) {
+      // Keep the source's configured base-level values until another skill is selected.
+      const row = levelEffectRow(e, baseSkillLevel(owner, skillGroup(source)));
+      e = {
+        ...e,
+        ...row,
+        unit: levelEffectUnit(e, row),
+        realtime: e.realtime
+          ? { ...e.realtime, duration: row.duration }
+          : undefined,
+      };
+    }
+    return e.boundSkillIds?.includes(id)
       ? { ...e, boundSkillIds: e.boundSkillIds.filter((key) => key !== id) }
       : e;
+  };
   return {
     ...p,
     skills: p.skills

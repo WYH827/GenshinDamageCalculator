@@ -1,3 +1,5 @@
+import { EffectCopyButtons, PasteEffect } from "./EffectClipboard";
+import { defaultEffectName } from "./effect-names";
 import EnableToggle from "./EnableToggle";
 import { useState } from "react";
 import EffectSourceVisual from "./EffectSourceVisual";
@@ -39,6 +41,7 @@ export default function EffectLibrary({
         title="效果列表"
         description="按来源分类，分类内按角色与原条目顺序排列；此处与原位置同步编辑同一份效果。"
       >
+        <PasteEffect location={{ kind: "custom" }} onPasted={setCategory} />
         <button
           className="btn primary"
           onClick={() => {
@@ -115,6 +118,10 @@ export default function EffectLibrary({
                       >
                         编辑
                       </button>
+                      <EffectCopyButtons
+                        location={{ kind: r.kind, ownerId: r.ownerId }}
+                        e={r.effect}
+                      />
                       <EnableToggle
                         enabled={!r.gated && r.effect.enabled !== false}
                         label={`效果 ${r.effect.name}`}
@@ -172,6 +179,14 @@ export default function EffectLibrary({
         >
           <EffectEditor
             value={draft}
+            defaultName={defaultEffectName(
+              p.characters,
+              draft.sourceId,
+              "独立效果",
+              "",
+              draft,
+              [...(p.customEffects ?? []), draft],
+            )}
             characters={p.characters}
             allowNoSource
             onChange={setDraft}
@@ -211,7 +226,7 @@ export default function EffectLibrary({
           onClose={() => setEditing(null)}
         >
           <EffectEditor
-            byLevel={entry.kind === "skill"}
+            byLevel={entry.kind === "skill" || !!entry.effect.levelValues}
             value={entry.effect}
             sourceLocked={!!entry.ownerId}
             environment={entry.kind === "global"}

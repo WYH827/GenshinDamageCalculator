@@ -67,7 +67,7 @@ test("persistent creation controls, enabled states, source defaults and filtered
     .first()
     .click();
   await expect(page.getByLabel("技能名称", { exact: true })).toHaveValue(
-    "芙宁娜",
+    "芙宁娜普攻",
   );
   await page.getByLabel("技能名称", { exact: true }).fill("芙宁娜E");
   await page.getByRole("button", { name: "提供效果", exact: true }).click();

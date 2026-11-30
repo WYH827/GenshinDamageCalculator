@@ -8,6 +8,7 @@ import {
   Sparkles,
   Check,
 } from "lucide-react";
+import { uniqueName } from "./effect-names";
 import EnableToggle from "./EnableToggle";
 import {
   SkillForm,
@@ -43,6 +44,13 @@ export function Talents({
 }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<Talent | null>(null);
+  const talentName = (characterId: string, except?: string) => {
+    const i = p.characters.findIndex((c) => c.id === characterId);
+    return uniqueName(
+      charName(p.characters[i], i) + "天赋",
+      p.talents.filter((t) => t.id !== except).map((t) => t.name),
+    );
+  };
   const form = (t: Talent, patch: (v: Partial<Talent>) => void) => (
     <>
       <div className="form-grid two">
@@ -59,6 +67,10 @@ export function Talents({
             onChange={(characterId) =>
               patch({
                 characterId,
+                ...(draft?.id === t.id &&
+                t.name === talentName(t.characterId, t.id)
+                  ? { name: talentName(characterId, t.id) }
+                  : {}),
                 effects: t.effects.map((e) => ({
                   ...e,
                   sourceId: characterId,
@@ -69,6 +81,7 @@ export function Talents({
         </Field>
       </div>
       <EffectsList
+        location={{ kind: "talent", ownerId: t.id }}
         parentOff={t.enabled === false}
         allowGlobal
         title="天赋效果"
@@ -102,7 +115,7 @@ export function Talents({
           onClick={() =>
             setDraft({
               id: uid(),
-              name: "",
+              name: talentName(p.characters[0].id),
               characterId: p.characters[0].id,
               effects: [],
             })
@@ -332,6 +345,11 @@ export function Constellations({
               />
             </div>
             <EffectsList
+              location={{
+                kind: "constellation",
+                ownerId: t.id,
+                seed: saved ? undefined : t,
+              }}
               sourceType="命座"
               ownerName={t.name}
               title="命座效果"
@@ -350,7 +368,10 @@ export function Constellations({
                   const s = {
                     ...skill(c.id),
                     requiredRank: rank,
-                    name: c.name + rank + "命伤害",
+                    name: uniqueName(
+                      charName(c, p.characters.indexOf(c)) + rank + "命伤害",
+                      p.skills.map((s) => s.name),
+                    ),
                   };
                   update((p) => ({ ...p, skills: [...p.skills, s] }));
                   setOpenSkill(s.id);

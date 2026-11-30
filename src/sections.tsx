@@ -1,9 +1,10 @@
+import { uniqueName } from "./effect-names";
 import EquipmentVisual from "./EquipmentVisual";
 import CharacterVisual, { ElementIcon } from "./CharacterVisual";
 import portraits from "./data/portraits.json";
 import LevelSelect from "./LevelSelect";
 import { effectFormulaError } from "./formulas";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -683,6 +684,10 @@ export function Equipment({
                     max={weapon ? 1 : undefined}
                   />
                   <EffectsList
+                    location={{
+                      kind: weapon ? "weapon" : "artifact",
+                      ownerId: item.id,
+                    }}
                     allowGlobal
                     title={weapon ? "武器效果" : "套装效果"}
                     sourceType={weapon ? "武器" : "圣遗物"}
@@ -945,6 +950,7 @@ export function SkillForm({
       ) : (
         <>
           <EffectsList
+            location={{ kind: "skill", ownerId: value.id }}
             sourceType="技能"
             ownerSkillId={value.id}
             ownerName={value.name}
@@ -963,6 +969,8 @@ export function SkillForm({
     </div>
   );
 }
+const SkillDataImport = lazy(() => import("./SkillDataImport"));
+
 export function Skills({
   project: p,
   update,
@@ -981,6 +989,7 @@ export function Skills({
     draft?.characterId ?? p.characters[0].id,
   );
   const current = p.characters.find((c) => c.id === active) ?? p.characters[0];
+  const [importOpen, setImportOpen] = useState(false);
   function add(group: SkillGroup) {
     if (!draft) {
       const s = skill(current.id);
@@ -988,7 +997,12 @@ export function Skills({
         ...s,
         group,
         damage: { ...s.damage, attack: group },
-        name: current.name,
+        name: uniqueName(
+          charName(current, p.characters.indexOf(current)) + group,
+          p.skills
+            .filter((s) => s.characterId === current.id)
+            .map((s) => s.name),
+        ),
       });
       setTimeout(
         () =>
@@ -1005,7 +1019,32 @@ export function Skills({
         eyebrow="03 / SKILLS"
         title="技能与动作"
         description="按角色组织技能，定义伤害类型、倍率与提供的效果。"
-      />
+      >
+        <button className="btn" onClick={() => setImportOpen(true)}>
+          技能快速导入
+        </button>
+      </SectionTitle>
+      {importOpen && (
+        <Suspense fallback={<p role="status">正在打开技能资料…</p>}>
+          <SkillDataImport
+            project={p}
+            initialId={current.id}
+            onClose={() => setImportOpen(false)}
+            onApply={(next, id) => {
+              update(() => next);
+              setActive(id);
+              setEditing(
+                next.skills.find(
+                  (s) =>
+                    !s.requiredRank &&
+                    s !== p.skills.find((existing) => existing.id === s.id),
+                )?.id ?? null,
+              );
+              setImportOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
       <CharacterPicker
         characters={p.characters}
         active={current.id}

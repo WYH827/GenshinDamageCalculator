@@ -4,6 +4,8 @@ import {
   parseEnkaImport,
   applyQuickImport,
   applyBatchQuickImport,
+  matchImportSlots,
+  moveImportSlot,
   defaultImportOptions,
 } from "./quick-import";
 import { newProject, effect, skill } from "./model";
@@ -95,6 +97,42 @@ function enka() {
   };
 }
 describe("GGScanner and Enka quick import", () => {
+  it("defaults every unmatched slot to skip and keeps identity when a matched row moves", () => {
+    const p = newProject(),
+      [a, b, c, d] = p.characters;
+    a.name = "班尼特";
+    b.name = "班尼";
+    c.name = " 安柏 ";
+    const account = parseGoodImport(good());
+    const slots = matchImportSlots(p.characters, account.characters);
+    expect(slots.map((m) => m.sourceKey)).toEqual(["Bennett", "", "Amber", ""]);
+    const reordered = moveImportSlot(slots, 2, -1);
+    const next = applyBatchQuickImport(p, account, reordered, {});
+    expect(next.characters.map((c) => c.id)).toEqual([a.id, c.id, b.id, d.id]);
+    expect(next.characters[2]).toEqual(b);
+    expect(next.characters[3]).toEqual(d);
+    expect(
+      next.weapons.find((w) => w.characterId === c.id)?.atk,
+    ).toBeGreaterThan(500);
+    expect(p.characters.map((c) => c.id)).toEqual([a.id, b.id, c.id, d.id]);
+    const empty = matchImportSlots(newProject().characters, account.characters);
+    expect(empty.every((m) => m.sourceKey === "")).toBe(true);
+    expect(() => applyBatchQuickImport(p, account, empty)).toThrow(
+      "请选择要导入的角色",
+    );
+    const forms = account.characters.map((s, i) => ({
+      ...s,
+      name: "安柏",
+      element: i === 0 ? ("风" as const) : ("冰" as const),
+    }));
+    a.name = "安柏";
+    a.element = "冰";
+    expect(matchImportSlots([a, c, d], forms).map((x) => x.sourceKey)).toEqual([
+      "Bennett",
+      "Amber",
+      "",
+    ]);
+  });
   it("imports invested Enka levels by avatar and depot, ignoring constellation upgrades and unrelated skills", () => {
     const characters = parseEnkaImport({
       avatarInfoList: [

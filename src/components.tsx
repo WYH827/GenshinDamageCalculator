@@ -1,5 +1,11 @@
 import { SkillEffectTable } from "./SkillLevelFields";
 import { SKILL_GROUPS, LEVELS, levelEffectRow } from "./model";
+import {
+  EffectClipboard,
+  EffectCopyButtons,
+  PasteEffect,
+} from "./EffectClipboard";
+import { preparePaste, type EffectLocation } from "./effect-transfer";
 import EnableToggle from "./EnableToggle";
 import FormulaEditor from "./FormulaEditor";
 import ScheduleEditor from "./ScheduleEditor";
@@ -493,6 +499,8 @@ export function EffectEditor({
       characters,
       environment ? "" : value.sourceId,
       environment ? "环境/元素共鸣" : "独立效果",
+      "",
+      value,
     );
   const global = isGlobalEffect(value, environment);
   const stacking = !global && isStackingEffect(value);
@@ -762,6 +770,25 @@ export function EffectEditor({
                   {r.name} · {r.source}
                 </option>
               ))}
+          </select>
+        </Field>
+      )}
+      {value.levelSkillId && (
+        <Field label="等级随技能">
+          <select
+            value={value.levelSkillId}
+            onChange={(ev) => update({ levelSkillId: ev.target.value })}
+          >
+            {!skills.some((s) => s.id === value.levelSkillId) && (
+              <option value={value.levelSkillId}>
+                沿用保存数值，选择技能可恢复等级联动
+              </option>
+            )}
+            {skills.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
           </select>
         </Field>
       )}
@@ -1142,6 +1169,7 @@ export function EffectsList({
   sourceType = "技能",
   ownerName = "",
   ownerSkillId,
+  location,
   parentOff = false,
   locked = false,
 }: {
@@ -1154,9 +1182,11 @@ export function EffectsList({
   sourceType?: string;
   ownerName?: string;
   ownerSkillId?: string;
+  location: EffectLocation;
   parentOff?: boolean;
   locked?: boolean;
 }) {
+  const clip = useContext(EffectClipboard);
   const generatedName = defaultEffectName(
     characters,
     sourceId,
@@ -1169,28 +1199,48 @@ export function EffectsList({
         <h4>
           {title} <span>{value.length} 条</span>
         </h4>
-        <button
-          className="text-btn"
-          onClick={() =>
-            onChange([
-              ...value,
-              namedEffect(
-                {
-                  ...effect(sourceId),
-                  enabled: !parentOff,
-                  realtime: realtimeConfig(effect(sourceId)),
-                  boundSkillIds: ownerSkillId ? [ownerSkillId] : [],
-                },
-                generatedName,
-              ),
-            ])
-          }
-        >
-          <Plus size={14} />
-          添加效果
-        </button>
+        <div className="button-group">
+          <PasteEffect
+            location={location}
+            onDraftCopy={() => {
+              if (clip.staged)
+                onChange([
+                  ...value,
+                  preparePaste(clip.staged, location, sourceId),
+                ]);
+            }}
+          />
+          <button
+            className="text-btn"
+            onClick={() =>
+              onChange([
+                ...value,
+                namedEffect(
+                  {
+                    ...effect(sourceId),
+                    enabled: !parentOff,
+                    realtime: realtimeConfig(effect(sourceId)),
+                    boundSkillIds: ownerSkillId ? [ownerSkillId] : [],
+                  },
+                  generatedName,
+                ),
+              ])
+            }
+          >
+            <Plus size={14} />
+            添加效果
+          </button>
+        </div>
       </div>
       {value.map((e, i) => {
+        const generatedName = defaultEffectName(
+          characters,
+          sourceId,
+          sourceType,
+          ownerName,
+          e,
+          value,
+        );
         const enabled =
           !locked && e.enabled !== false && (!parentOff || !!e.whileParentOff);
         return (
@@ -1207,6 +1257,7 @@ export function EffectsList({
             }
             actions={
               <>
+                <EffectCopyButtons location={location} e={e} />
                 {!e.fixedRankBonus && (
                   <button
                     className="icon-btn danger"
@@ -1253,7 +1304,7 @@ export function EffectsList({
             }
           >
             <EffectEditor
-              byLevel={!!ownerSkillId}
+              byLevel={!!ownerSkillId || !!e.levelValues}
               allowGlobal={allowGlobal}
               sourceLocked
               defaultName={generatedName}

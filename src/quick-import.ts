@@ -1021,6 +1021,45 @@ function activatedSetIcons(pieces: { setName?: string; setIcon?: string }[]) {
   ).flatMap(([, s]) => (s.icon ? [s.icon] : []));
 }
 export type ImportMapping = { targetId: string; sourceKey: string };
+export function matchImportSlots(
+  characters: Project["characters"],
+  sources: ImportedCharacter[],
+): ImportMapping[] {
+  const normalize = (v: string) => v.normalize("NFKC").trim().toLowerCase();
+  const remaining = new Set(sources);
+  const matches = new Map<string, ImportedCharacter>();
+  // Reserve exact elemental forms first when several travelers share a name.
+  for (const requireElement of [true, false]) {
+    for (const c of characters) {
+      const name = normalize(c.name);
+      if (!name || matches.has(c.id)) continue;
+      const match = [...remaining].find(
+        (s) =>
+          normalize(s.name) === name &&
+          (!requireElement || s.element === c.element),
+      );
+      if (match) {
+        matches.set(c.id, match);
+        remaining.delete(match);
+      }
+    }
+  }
+  return characters.map((c) => ({
+    targetId: c.id,
+    sourceKey: matches.get(c.id)?.key ?? "",
+  }));
+}
+export function moveImportSlot(
+  mappings: ImportMapping[],
+  from: number,
+  by: number,
+) {
+  const to = from + by;
+  if (!mappings[from] || !mappings[to]) return mappings;
+  const result = [...mappings];
+  [result[from], result[to]] = [result[to], result[from]];
+  return result;
+}
 export function selectedBatchOptions(
   source: ImportedCharacter,
   enabled: QuickImportOptions = {},
@@ -1055,6 +1094,18 @@ export function applyBatchQuickImport(
       : next;
   }, p);
   if (result === p) throw new Error("所选角色没有可导入的勾选项");
+  if (
+    mappings.length === p.characters.length &&
+    new Set(mappings.map((m) => m.targetId)).size === p.characters.length &&
+    mappings.every((m) => p.characters.some((c) => c.id === m.targetId))
+  ) {
+    return {
+      ...result,
+      characters: mappings.map((m) =>
+        result.characters.find((c) => c.id === m.targetId)!,
+      ),
+    };
+  }
   return result;
 }
 function goodSetName(key?: string) {

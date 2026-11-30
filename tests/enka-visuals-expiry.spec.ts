@@ -19,13 +19,11 @@ const nav = (p: Page, name: string) =>
   p.locator("nav").getByRole("button", { name }).click();
 async function load(page: Page, p: Project) {
   await page.goto("/");
-  await page
-    .getByLabel("导入方案文件", { exact: true })
-    .setInputFiles({
-      name: "test.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(p)),
-    });
+  await page.getByLabel("导入方案文件", { exact: true }).setInputFiles({
+    name: "test.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(p)),
+  });
   await page.getByRole("button", { name: "确认", exact: true }).click();
 }
 test("Enka four character import carries base stats, avatars, weapons and activated set icons into cards and timeline", async ({
@@ -47,6 +45,14 @@ test("Enka four character import carries base stats, avatars, weapons and activa
   await expect(d.getByLabel("导入武器图标", { exact: true })).toBeChecked();
   await page.getByRole("tab", { name: "四角色批量导入", exact: true }).click();
   await expect(page.locator(".batch-import-row")).toHaveCount(4);
+  await expect(
+    d.getByRole("button", { name: "确认导入", exact: true }),
+  ).toBeDisabled();
+  for (let i = 0; i < 4; i++) {
+    const source = d.getByLabel("批量来源角色" + (i + 1));
+    await expect(source).toHaveValue("");
+    await source.selectOption({ index: i + 1 });
+  }
   for (const box of await page.locator(".batch-import-flags input").all())
     await expect(box).toBeChecked();
   await page.screenshot({

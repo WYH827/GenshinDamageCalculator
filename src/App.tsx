@@ -12,8 +12,23 @@ import {
   isGlobalEffect,
 } from "./effect-catalog";
 import EnableToggle from "./EnableToggle";
+import {
+  EffectClipboard,
+  EffectCopyButtons,
+  PasteEffect,
+} from "./EffectClipboard";
+import {
+  transferEffect,
+  hasLocation,
+  type StagedEffect,
+} from "./effect-transfer";
 import EffectLibrary from "./EffectLibrary";
-import { syncEffectNames } from "./effect-names";
+import {
+  uniqueName,
+  defaultEffectName,
+  syncProjectName,
+  syncEffectNames,
+} from "./effect-names";
 import TimelineSection from "./TimelineSection";
 import { effectFormulaError } from "./formulas";
 import {
@@ -76,6 +91,7 @@ import {
   fmt,
   newProject,
   normalizeAmplification,
+  charName,
   resultTeamName,
   effectTargetValid,
   deleteTalent,
@@ -158,6 +174,7 @@ export default function App() {
     [initialLibrary] = useState(initialPresets);
   const [project, setProject] = useState(initial.project);
   const calculation = useCalculation(project);
+  const [staged, setStaged] = useState<StagedEffect | null>(null);
   const [tab, setTab] = useState<Tab>("characters");
   const [presets, setPresets] = useState(initialLibrary.data);
   const [presetDialog, setPresetDialog] = useState<PresetDialog | null>(null);
@@ -182,7 +199,9 @@ export default function App() {
   const update: Update = (fn) =>
     setProject((p) =>
       normalizeAmplification(
-        syncEffectNames(removeGlobalTriggers(upgradeRealtimeProject(fn(p)))),
+        syncEffectNames(
+          removeGlobalTriggers(upgradeRealtimeProject(syncProjectName(fn(p)))),
+        ),
       ),
     );
   function resetProject(saveFirst: boolean) {
@@ -197,6 +216,7 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       calculation.clear();
       setProject(next);
+      setStaged(null);
       setDraft(null);
       setEffectDialog(null);
       setPresetDialog(null);
@@ -264,7 +284,26 @@ export default function App() {
         ? project.characters.find((c) => c.id === id)!
         : project.weapons.find((w) => w.id === id)!;
     setPresetSource("local");
-    setPresetDialog({ kind, id, mode, name: item.name });
+    const owner =
+      kind === "character"
+        ? project.characters.find((c) => c.id === id)!
+        : project.characters.find(
+            (c) =>
+              c.id === project.weapons.find((w) => w.id === id)?.characterId,
+          )!;
+    const base =
+      item.name.trim() ||
+      charName(owner, project.characters.indexOf(owner)) +
+        (kind === "weapon" ? "武器" : "");
+    setPresetDialog({
+      kind,
+      id,
+      mode,
+      name: uniqueName(
+        base,
+        presets.filter((s) => s.kind === kind).map((s) => s.name),
+      ),
+    });
   }
   function savePreset() {
     if (!presetDialog) return;
@@ -423,6 +462,7 @@ export default function App() {
               title="环境/元素共鸣"
               description="环境与元素共鸣没有触发者；选择全局或实时效果后设置对象与数值。"
             >
+              <PasteEffect location={{ kind: "global" }} />
               <button className="btn primary" onClick={() => addEffect()}>
                 <Plus size={17} />
                 添加环境/共鸣效果
@@ -456,18 +496,24 @@ export default function App() {
                     defaultOpen
                     enabled={e.enabled}
                     actions={
-                      <EnableToggle
-                        label={"效果 " + (e.name || "未命名效果")}
-                        enabled={e.enabled}
-                        onChange={(enabled) =>
-                          update((p) => ({
-                            ...p,
-                            globals: p.globals.map((x) =>
-                              x.id === e.id ? { ...x, enabled } : x,
-                            ),
-                          }))
-                        }
-                      />
+                      <>
+                        <EffectCopyButtons
+                          location={{ kind: "global" }}
+                          e={e}
+                        />
+                        <EnableToggle
+                          label={"效果 " + (e.name || "未命名效果")}
+                          enabled={e.enabled}
+                          onChange={(enabled) =>
+                            update((p) => ({
+                              ...p,
+                              globals: p.globals.map((x) =>
+                                x.id === e.id ? { ...x, enabled } : x,
+                              ),
+                            }))
+                          }
+                        />
+                      </>
                     }
                     key={e.id}
                     title={e.name || "未命名效果"}
@@ -541,7 +587,7 @@ export default function App() {
         return <Results project={project} controller={calculation} />;
     }
   }
-  return (
+  const shell = (
     <SkillOptionsContext.Provider
       value={{
         skills: project.skills,
@@ -649,9 +695,18 @@ export default function App() {
                 <div className="project-title">
                   <input
                     aria-label="方案名称"
+                    title="自动按队员命名，编辑可自定义。清空并离开可恢复自动命名。"
+                    onBlur={() => {
+                      if (!project.name.trim())
+                        update((p) => ({ ...p, nameMode: "auto" }));
+                    }}
                     value={project.name}
                     onChange={(e) =>
-                      update((p) => ({ ...p, name: e.target.value }))
+                      update((p) => ({
+                        ...p,
+                        name: e.target.value,
+                        nameMode: "custom",
+                      }))
                     }
                   />
                   <Pencil size={16} />
@@ -689,6 +744,7 @@ export default function App() {
                         detail: `「${next.name || "未命名方案"}」包含 ${next.characters.filter((c) => c.name).length} 位已配置角色、${next.skills.length} 个技能与 ${next.timeline.length} 个时间轴事件。导入将替换当前方案，请先导出需要保留的内容。`,
                         action: () => {
                           setProject(next);
+                          setStaged(null);
                           setDraft(null);
                           setRecovering(false);
                           setToast("方案已导入");
@@ -939,6 +995,7 @@ export default function App() {
                     detail: `「${next.name}」将替换当前整份方案，包含队伍与时间轴。请先导出要保留的方案。`,
                     action: () => {
                       setProject(next);
+                      setStaged(null);
                       setDraft(null);
                       setRecovering(false);
                       setOfficialProject(false);
@@ -1142,6 +1199,15 @@ export default function App() {
             <EffectEditor
               environment
               value={effectDialog.value}
+              byLevel={!!effectDialog.value.levelValues}
+              defaultName={defaultEffectName(
+                project.characters,
+                "",
+                "环境/元素共鸣",
+                "",
+                effectDialog.value,
+                project.globals,
+              )}
               characters={project.characters}
               onChange={(value) => setEffectDialog({ ...effectDialog, value })}
             />
@@ -1187,5 +1253,38 @@ export default function App() {
         )}
       </div>
     </SkillOptionsContext.Provider>
+  );
+  return (
+    <EffectClipboard.Provider
+      value={{
+        staged,
+        hasOwner: (loc) => hasLocation(project, loc),
+        stage: (mode, location, e) => {
+          setStaged({ mode, location, effect: structuredClone(e) });
+          setToast(
+            (mode === "cut" ? "已剪切，粘贴后移动：" : "已复制：") + e.name,
+          );
+        },
+        paste: (loc) => {
+          if (!staged) return false;
+          try {
+            const next = transferEffect(project, staged, loc);
+            update(() => next);
+            if (staged.mode === "cut") setStaged(null);
+            setToast(
+              staged.mode === "cut"
+                ? "效果已移动，原有引用已更新"
+                : "已粘贴效果",
+            );
+            return true;
+          } catch (err) {
+            setToast((err as Error).message);
+            return false;
+          }
+        },
+      }}
+    >
+      {shell}
+    </EffectClipboard.Provider>
   );
 }

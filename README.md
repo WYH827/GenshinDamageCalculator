@@ -76,6 +76,12 @@ Cloudflare转发MicroGG API的上游已改为 `http://profile.microgg.cn/api/uid
 当前仓库变量 `VITE_ENKA_API_BASE` 为 `https://enka-api.wyh827.workers.dev`。自行部署时可使用 `deploy/enka-worker.ts` 并配置自己的接口地址；本地dev/preview继续使用内置转发接口。
 
 
+## 技能资料与批量编辑
+
+在「技能 → 技能快速导入」选择资料角色并读取，可单选或批量把分段参数导入已有或新建技能的1～15级倍率、效果数值或默认持续时间。复合表达式显示各分项，导入后可编辑伤害类型、乘区和效果。资料随网站发布。[genshin-db](https://github.com/theBowja/genshin-db)
+
+四角色快速导入按现有队员名称匹配，未匹配的位置默认跳过，可手动指定来源和调整队伍顺序。效果支持跨来源复制、剪切和粘贴，移动后保留已有时间轴触发。
+
 ## 公式与许可
 
 公式参考 [Alioth](https://alioth.wiki/gi/formulae)，实现细节见 [伤害计算实装计划](docs/伤害计算实装计划.md)。本工具不自动模拟元素附着、激化、剧变或多人反应。结果取决于输入与已实现机制，请核对倍率、效果和时序。

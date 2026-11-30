@@ -3,7 +3,7 @@ import CharacterVisual, { ElementIcon } from "./CharacterVisual";
 import portraits from "./data/portraits.json";
 import LevelSelect from "./LevelSelect";
 import { effectFormulaError } from "./formulas";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -503,49 +503,31 @@ export function Equipment({
             : "按平均词条数或实际数值，配置每位角色的圣遗物属性。"
         }
       />
-      <div className="character-grid equipment-character-grid">
-        {p.characters.map((c, i) => {
+      <CharacterPicker
+        characters={p.characters}
+        active={current.id}
+        onChange={setActive}
+        card={(c) => {
           const item = p[kind].find((x) => x.characterId === c.id)!;
-          return (
-            <button
-              className={`character-card ${current.id === c.id ? "selected" : ""}`}
-              key={c.id}
-              onClick={() => setActive(c.id)}
-            >
-              <div className="slot-label">
-                SLOT {String(i + 1).padStart(2, "0")}
-                {current.id === c.id && (
-                  <span>
-                    <Check size={11} />
-                    编辑中
-                  </span>
-                )}
-              </div>
-              <div className="character-preview">
-                <Avatar character={c} index={i} />
-                <div>
-                  <h3>{charName(c, i)}</h3>
-                  <p>{item.name || (weapon ? "未命名武器" : "未命名套装")}</p>
-                </div>
-              </div>
-              <div className="character-bottom">
-                <span>{item.effects.length} 条效果</span>
-                <EquipmentVisual
-                  kind={weapon ? "weapon" : "artifact"}
-                  name={item.name}
-                  urls={
-                    weapon
-                      ? (item as Weapon).iconUrl
-                        ? [(item as Weapon).iconUrl!]
-                        : []
-                      : (item as Artifact).iconUrls
-                  }
-                />
-              </div>
-            </button>
-          );
-        })}
-      </div>
+          return {
+            detail: item.name || (weapon ? "未命名武器" : "未命名套装"),
+            summary: item.effects.length + " 条效果",
+            icon: (
+              <EquipmentVisual
+                kind={weapon ? "weapon" : "artifact"}
+                name={item.name}
+                urls={
+                  "iconUrls" in item
+                    ? item.iconUrls
+                    : "iconUrl" in item && item.iconUrl
+                      ? [item.iconUrl]
+                      : []
+                }
+              />
+            ),
+          };
+        }}
+      />
       <div className="equipment-single">
         {sortedEquipment<Weapon | Artifact>(p[kind], p.characters)
           .filter((item) => item.characterId === current.id)
@@ -732,31 +714,48 @@ export function CharacterPicker({
   characters,
   active,
   onChange,
-  detail,
+  card,
 }: {
   characters: Character[];
   active: string;
   onChange: (id: string) => void;
-  detail: (c: Character) => string;
+  card: (c: Character) => { detail: string; summary: string; icon: ReactNode };
 }) {
   return (
     <div className="character-grid equipment-character-grid">
-      {characters.map((c, i) => (
-        <button
-          key={c.id}
-          className={"character-card " + (c.id === active ? "selected" : "")}
-          aria-pressed={c.id === active}
-          onClick={() => onChange(c.id)}
-        >
-          <div className="character-preview">
-            <Avatar character={c} index={i} />
-            <div>
-              <h3>{charName(c, i)}</h3>
-              <p>{detail(c)}</p>
+      {characters.map((c, i) => {
+        const selected = c.id === active;
+        const { detail, summary, icon } = card(c);
+        return (
+          <button
+            key={c.id}
+            className={`character-card ${selected ? "selected" : ""}`}
+            aria-pressed={selected}
+            onClick={() => onChange(c.id)}
+          >
+            <div className="slot-label">
+              SLOT {String(i + 1).padStart(2, "0")}
+              {selected && (
+                <span>
+                  <Check size={11} />
+                  编辑中
+                </span>
+              )}
             </div>
-          </div>
-        </button>
-      ))}
+            <div className="character-preview">
+              <Avatar character={c} index={i} />
+              <div>
+                <h3>{charName(c, i)}</h3>
+                <p>{detail}</p>
+              </div>
+            </div>
+            <div className="character-bottom">
+              <span>{summary}</span>
+              {icon}
+            </div>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -1010,13 +1009,23 @@ export function Skills({
       <CharacterPicker
         characters={p.characters}
         active={current.id}
-        detail={groupLevelLabel}
+        card={(c) => ({
+          detail: groupLevelLabel(c),
+          summary:
+            p.skills.filter((s) => s.characterId === c.id && !s.requiredRank)
+              .length + " 个技能",
+          icon: (
+            <span className="equipment-visual" aria-hidden="true">
+              <Swords size={21} />
+            </span>
+          ),
+        })}
         onChange={(id) => {
           setActive(id);
           setEditing(null);
         }}
       />
-      <div className="panel panel-body form-grid three">
+      <div className="panel panel-body form-grid three skill-level-settings">
         {SKILL_GROUPS.map((g) => (
           <Field key={g} label={g + "等级"}>
             <select

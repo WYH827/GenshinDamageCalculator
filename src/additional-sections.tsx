@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ArrowDown,
   ChevronDown,
+  Sparkles,
   Check,
 } from "lucide-react";
 import EnableToggle from "./EnableToggle";
@@ -141,18 +142,6 @@ export function Talents({
                     <span>提供效果 · {t.effects.length} 条</span>
                   </button>
                   <div className="button-group">
-                    <EnableToggle
-                      enabled={t.enabled}
-                      label={"天赋 " + t.name}
-                      onChange={(enabled) =>
-                        update((p) => ({
-                          ...p,
-                          talents: p.talents.map((x) =>
-                            x.id === t.id ? toggleTalent(x, enabled) : x,
-                          ),
-                        }))
-                      }
-                    />
                     <button
                       className="icon-btn"
                       aria-label="天赋上移"
@@ -183,6 +172,18 @@ export function Talents({
                     >
                       <ChevronDown size={17} />
                     </button>
+                    <EnableToggle
+                      enabled={t.enabled}
+                      label={"天赋 " + t.name}
+                      onChange={(enabled) =>
+                        update((p) => ({
+                          ...p,
+                          talents: p.talents.map((x) =>
+                            x.id === t.id ? toggleTalent(x, enabled) : x,
+                          ),
+                        }))
+                      }
+                    />
                   </div>
                 </div>
                 {editing === t.id && (
@@ -271,7 +272,18 @@ export function Constellations({
         characters={p.characters}
         active={c.id}
         onChange={setActive}
-        detail={(c) => constellationRank(c) + "命"}
+        card={(c) => ({
+          detail: constellationRank(c) + "命",
+          summary:
+            p.talents
+              .filter((t) => t.characterId === c.id && t.rank)
+              .reduce((n, t) => n + t.effects.length, 0) + " 条命座效果",
+          icon: (
+            <span className="equipment-visual" aria-hidden="true">
+              <Sparkles size={21} />
+            </span>
+          ),
+        })}
       />
       <div className="panel panel-body">
         <RankSelect
@@ -303,18 +315,15 @@ export function Constellations({
           <section
             className={
               "panel panel-body rank-panel " +
-              (unlocked && t.enabled !== false ? "unlocked" : "")
+              (unlocked && t.enabled !== false ? "unlocked" : "rank-inactive")
             }
             key={c.id + rank}
           >
             <div className="subheading">
               <h3>{rank}命</h3>
               <span>
-                {!unlocked
-                  ? "未解锁"
-                  : t.enabled === false
-                    ? "已解锁 · 已关闭"
-                    : "已解锁"}
+                {unlocked ? "已解锁" : "未解锁"}
+                {t.enabled === false && " · 已关闭"}
               </span>
               <EnableToggle
                 enabled={t.enabled}
@@ -357,7 +366,7 @@ export function Constellations({
                 <div key={s.id}>
                   <div className="subheading">
                     <button
-                      className="btn"
+                      className="btn rank-damage-label"
                       onClick={() =>
                         setOpenSkill(openSkill === s.id ? null : s.id)
                       }

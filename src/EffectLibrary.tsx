@@ -108,6 +108,13 @@ export default function EffectLibrary({
                             ? "始终生效"
                             : REALTIME_KINDS[realtimeConfig(r.effect).kind]}
                       </span>
+                      <button
+                        className="btn small-btn"
+                        aria-label={`编辑汇总效果 ${r.effect.name}`}
+                        onClick={() => setEditing(r.key)}
+                      >
+                        编辑
+                      </button>
                       <EnableToggle
                         enabled={!r.gated && r.effect.enabled !== false}
                         label={`效果 ${r.effect.name}`}
@@ -147,13 +154,6 @@ export default function EffectLibrary({
                           );
                         }}
                       />
-                      <button
-                        className="btn small-btn"
-                        aria-label={`编辑汇总效果 ${r.effect.name}`}
-                        onClick={() => setEditing(r.key)}
-                      >
-                        编辑
-                      </button>
                     </div>
                   ))}
                 </div>

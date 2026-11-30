@@ -406,22 +406,24 @@ export default function TimelineSection({
                 <span>{effectSummary(r.effect)}</span>
                 <small>不参与时间轴 · 实时变量按事件求值</small>
               </div>
-              <EnableToggle
-                enabled={r.effect.enabled}
-                label={`效果 ${r.effect.name}`}
-                onChange={(enabled) =>
-                  update((p) =>
-                    updateCatalogEffect(p, r.key, { ...r.effect, enabled }),
-                  )
-                }
-              />
-              <button
-                className="icon-btn"
-                aria-label={`查看全局效果 ${r.effect.name}`}
-                onClick={openLibrary}
-              >
-                <Pencil size={15} />
-              </button>
+              <div className="button-group event-controls">
+                <button
+                  className="icon-btn"
+                  aria-label={`查看全局效果 ${r.effect.name}`}
+                  onClick={openLibrary}
+                >
+                  <Pencil size={15} />
+                </button>
+                <EnableToggle
+                  enabled={r.effect.enabled}
+                  label={`效果 ${r.effect.name}`}
+                  onChange={(enabled) =>
+                    update((p) =>
+                      updateCatalogEffect(p, r.key, { ...r.effect, enabled }),
+                    )
+                  }
+                />
+              </div>
             </div>
           ))}
         </details>
@@ -813,23 +815,6 @@ export default function TimelineSection({
                       )}
                   </div>
                   <div className="button-group event-controls">
-                    <EnableToggle
-                      enabled={e.enabled}
-                      label={`事件 ${title} ${e.time}s`}
-                      onChange={(enabled) => {
-                        if (e.kind === "skill" && e.generatedBy)
-                          patchEvent(e.generatedBy, (parent) => ({
-                            ...parent,
-                            disabledOccurrences: enabled
-                              ? parent.disabledOccurrences?.filter(
-                                  (id) => id !== e.id,
-                                )
-                              : [...(parent.disabledOccurrences ?? []), e.id],
-                          }));
-                        else
-                          patchEvent(e.id, (event) => ({ ...event, enabled }));
-                      }}
-                    />
                     {!generated && (
                       <>
                         {e.kind === "effectTrigger" && (
@@ -871,6 +856,23 @@ export default function TimelineSection({
                         </button>
                       </>
                     )}
+                    <EnableToggle
+                      enabled={e.enabled}
+                      label={`事件 ${title} ${e.time}s`}
+                      onChange={(enabled) => {
+                        if (e.kind === "skill" && e.generatedBy)
+                          patchEvent(e.generatedBy, (parent) => ({
+                            ...parent,
+                            disabledOccurrences: enabled
+                              ? parent.disabledOccurrences?.filter(
+                                  (id) => id !== e.id,
+                                )
+                              : [...(parent.disabledOccurrences ?? []), e.id],
+                          }));
+                        else
+                          patchEvent(e.id, (event) => ({ ...event, enabled }));
+                      }}
+                    />
                   </div>
                 </div>
                 {!!bound.length && (

@@ -1190,88 +1190,93 @@ export function EffectsList({
           添加效果
         </button>
       </div>
-      {value.map((e, i) => (
-        <EffectFold
-          key={e.id}
-          title={
-            <>
-              效果 {String(i + 1).padStart(2, "0")} ·{" "}
-              {automaticEffectName(e) ? generatedName : e.name || "未命名效果"}
-            </>
-          }
-          actions={
-            <>
-              <EnableToggle
-                enabled={
-                  !locked &&
-                  e.enabled !== false &&
-                  (!parentOff || !!e.whileParentOff)
-                }
-                label={"效果 " + (e.name || generatedName)}
-                onChange={(enabled) => {
-                  if (locked) {
-                    window.alert("当前命座尚未解锁");
-                    return;
-                  }
-                  if (
-                    enabled &&
-                    parentOff &&
-                    !window.confirm(
-                      "当前命座/天赋已关闭，是否打开其中的该效果？",
-                    )
-                  )
-                    return;
-                  onChange(
-                    value.map((x) =>
-                      x.id === e.id
-                        ? {
-                            ...x,
-                            enabled,
-                            whileParentOff: enabled && parentOff,
-                          }
-                        : x,
-                    ),
-                  );
-                }}
-              />
-              {!e.fixedRankBonus && (
-                <button
-                  className="icon-btn danger"
-                  aria-label="删除效果"
-                  onClick={(ev) => {
-                    ev.preventDefault();
-                    ev.stopPropagation();
-                    onChange(value.filter((x) => x.id !== e.id));
-                  }}
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
-            </>
-          }
-        >
-          <EffectEditor
-            byLevel={!!ownerSkillId}
-            allowGlobal={allowGlobal}
-            sourceLocked
-            defaultName={generatedName}
-            value={{ ...e, sourceId }}
-            onChange={(next) =>
-              onChange(value.map((x) => (x.id === e.id ? next : x)))
+      {value.map((e, i) => {
+        const enabled =
+          !locked && e.enabled !== false && (!parentOff || !!e.whileParentOff);
+        return (
+          <EffectFold
+            enabled={enabled}
+            key={e.id}
+            title={
+              <>
+                效果 {String(i + 1).padStart(2, "0")} ·{" "}
+                {automaticEffectName(e)
+                  ? generatedName
+                  : e.name || "未命名效果"}
+              </>
             }
-            characters={characters}
-          />
-        </EffectFold>
-      ))}
+            actions={
+              <>
+                {!e.fixedRankBonus && (
+                  <button
+                    className="icon-btn danger"
+                    aria-label="删除效果"
+                    onClick={(ev) => {
+                      ev.preventDefault();
+                      ev.stopPropagation();
+                      onChange(value.filter((x) => x.id !== e.id));
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+                <EnableToggle
+                  enabled={enabled}
+                  label={"效果 " + (e.name || generatedName)}
+                  onChange={(enabled) => {
+                    if (locked) {
+                      window.alert("当前命座尚未解锁");
+                      return;
+                    }
+                    if (
+                      enabled &&
+                      parentOff &&
+                      !window.confirm(
+                        "当前命座/天赋已关闭，是否打开其中的该效果？",
+                      )
+                    )
+                      return;
+                    onChange(
+                      value.map((x) =>
+                        x.id === e.id
+                          ? {
+                              ...x,
+                              enabled,
+                              whileParentOff: enabled && parentOff,
+                            }
+                          : x,
+                      ),
+                    );
+                  }}
+                />
+              </>
+            }
+          >
+            <EffectEditor
+              byLevel={!!ownerSkillId}
+              allowGlobal={allowGlobal}
+              sourceLocked
+              defaultName={generatedName}
+              value={{ ...e, sourceId }}
+              onChange={(next) =>
+                onChange(value.map((x) => (x.id === e.id ? next : x)))
+              }
+              characters={characters}
+            />
+          </EffectFold>
+        );
+      })}
     </div>
   );
 }
 export function EffectFold({
+  enabled = true,
   defaultOpen = false,
   title,
   actions,
   children,
 }: {
+  enabled?: boolean;
   defaultOpen?: boolean;
   title: ReactNode;
   actions?: ReactNode;
@@ -1279,7 +1284,10 @@ export function EffectFold({
 }) {
   const [expanded, setExpanded] = useState(defaultOpen);
   return (
-    <details className="effect-details" open={expanded}>
+    <details
+      className={enabled ? "effect-details" : "effect-details effect-off"}
+      open={expanded}
+    >
       <summary
         onClick={(e) => {
           e.preventDefault();
@@ -1290,7 +1298,7 @@ export function EffectFold({
           <ChevronDown size={16} />
           {title}
         </span>
-        {actions}
+        {actions && <span className="effect-fold-actions">{actions}</span>}
       </summary>
       {children}
     </details>

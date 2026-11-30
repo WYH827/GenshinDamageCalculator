@@ -11,6 +11,7 @@ import {
   removeGlobalTriggers,
   isGlobalEffect,
 } from "./effect-catalog";
+import EnableToggle from "./EnableToggle";
 import EffectLibrary from "./EffectLibrary";
 import { syncEffectNames } from "./effect-names";
 import TimelineSection from "./TimelineSection";
@@ -453,6 +454,21 @@ export default function App() {
                 {project.globals.map((e) => (
                   <EffectFold
                     defaultOpen
+                    enabled={e.enabled}
+                    actions={
+                      <EnableToggle
+                        label={"效果 " + (e.name || "未命名效果")}
+                        enabled={e.enabled}
+                        onChange={(enabled) =>
+                          update((p) => ({
+                            ...p,
+                            globals: p.globals.map((x) =>
+                              x.id === e.id ? { ...x, enabled } : x,
+                            ),
+                          }))
+                        }
+                      />
+                    }
                     key={e.id}
                     title={e.name || "未命名效果"}
                   >
@@ -469,7 +485,11 @@ export default function App() {
                         </span>
                       </div>
                       <span className="soft-badge">
-                        {isGlobalEffect(e, true) ? "始终生效" : "时间轴触发"}
+                        {e.enabled === false
+                          ? "已禁用"
+                          : isGlobalEffect(e, true)
+                            ? "始终生效"
+                            : "时间轴触发"}
                       </span>
                       <button
                         className="icon-btn"

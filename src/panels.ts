@@ -1,5 +1,12 @@
 import {
   artifactMainStat,
+  SKILL_GROUPS,
+  baseSkillLevel,
+  clampSkillLevel,
+  skillGroup,
+  type SkillGroup,
+  levelEffectRow,
+  levelEffectUnit,
   isConditionalCritEffect,
   isIndependentEffect,
   MAIN_SLOTS,
@@ -13,7 +20,11 @@ import {
   type Project,
   type StatKey,
 } from "./model";
-import { activeEffectsAt, globalEffects } from "./effect-state";
+import {
+  activeEffectsAt,
+  globalEffects,
+  type ActiveEffect,
+} from "./effect-state";
 import { evaluateEffectValue } from "./formulas";
 
 export type Panel = Record<string, number>;
@@ -83,14 +94,86 @@ export function staticPanels(
   for (const s of [...w.substats, ...a.substats]) add(s.type, statValue(s));
   return { base, outside };
 }
-export function createPanelResolver(p: Project, eventId: string) {
-  const active = activeEffectsAt(p, eventId),
-    outsideEffects = globalEffects(p).filter((row) => row.effect.outsideActive),
+export function createPanelResolver(
+  p: Project,
+  eventId: string,
+  active = activeEffectsAt(p, eventId),
+) {
+  return resolvePanelsFromEffects(p, eventId, active);
+}
+export function resolvePanelsFromEffects(
+  p: Project,
+  eventId: string,
+  active: ActiveEffect[],
+) {
+  const outsideEffects = globalEffects(p).filter(
+      (row) => row.effect.outsideActive,
+    ),
     cache = new Map<string, number>(),
     stack: string[] = [];
   const panels = new Map(
     p.characters.map((c) => [c.id, staticPanels(p, c.id)]),
   );
+  const levelOwners = new Map(
+    p.skills.flatMap((s) =>
+      s.effects
+        .filter((e) => e.levelValues)
+        .map((e) => [s.characterId + ":" + e.id, s] as const),
+    ),
+  );
+  function leveled(e: Effect, context: "outside" | "live"): Effect {
+    const s = levelOwners.get(e.sourceId + ":" + e.id);
+    if (!s || !e.levelValues) return e;
+    const row = levelEffectRow(e, level(s.characterId, skillGroup(s), context));
+    return {
+      ...e,
+      unit: levelEffectUnit(e, row),
+      value: row.value,
+      coefficient: row.coefficient,
+      formulas: row.formulas,
+      formulaPreset: row.formulaPreset,
+    };
+  }
+  function level(
+    id: string,
+    group: SkillGroup,
+    context: "outside" | "live",
+  ): number {
+    const key = "level:" + context + ":" + id + ":" + group;
+    if (cache.has(key)) return cache.get(key)!;
+    if (stack.includes(key)) throw new Error("技能等级和效果数值存在循环引用");
+    stack.push(key);
+    try {
+      let n = baseSkillLevel(
+        p.characters.find((c) => c.id === id)!,
+        group,
+      );
+      for (const row of context === "outside" ? outsideEffects : active) {
+        const e = row.effect;
+        if (e.type !== "改变技能等级" || !e.levelGroups?.includes(group))
+          continue;
+        const targets =
+          e.target === "foreground" && (context === "outside" || !eventId)
+            ? [p.initialCharacterId]
+            : effectTargetIds(p, e, eventId);
+        if (targets.includes(id)) n += evaluate(e, context) * (row.stacks ?? 1);
+      }
+      const result = clampSkillLevel(n);
+      cache.set(key, result);
+      return result;
+    } finally {
+      stack.pop();
+    }
+  }
+  function levelLabel(id: string, context: "outside" | "live") {
+    return SKILL_GROUPS.map((g) => {
+      try {
+        return level(id, g, context);
+      } catch {
+        return "引用错误";
+      }
+    }).join("-");
+  }
   function resolve(
     id: string,
     stat: string,
@@ -114,7 +197,7 @@ export function createPanelResolver(p: Project, eventId: string) {
       for (const row of mode === "outside" ? outsideEffects : active) {
         const e = row.effect;
         const targets =
-          mode === "outside" && e.target === "foreground"
+          (mode === "outside" || !eventId) && e.target === "foreground"
             ? [p.initialCharacterId]
             : effectTargetIds(p, e, eventId);
         if (
@@ -123,9 +206,10 @@ export function createPanelResolver(p: Project, eventId: string) {
           isConditionalCritEffect(e)
         )
           continue;
-        const amount = evaluate(e, mode) * (row.stacks ?? 1);
+        const selected = leveled(e, mode);
+        const amount = evaluateSelected(selected, mode) * (row.stacks ?? 1);
         value +=
-          effectUnit(e) === "percent" &&
+          effectUnit(selected) === "percent" &&
           ["生命值", "攻击力", "防御力", "元素精通"].includes(stat)
             ? (set.base[stat] * amount) / 100
             : amount;
@@ -138,6 +222,10 @@ export function createPanelResolver(p: Project, eventId: string) {
     }
   }
   function evaluate(e: Effect, context: "outside" | "live"): number {
+    return evaluateSelected(leveled(e, context), context);
+  }
+  function evaluateSelected(e: Effect, context: "outside" | "live"): number {
+    if (e.fixedRankBonus) return 3;
     if (e.valueMode === "number") return e.value;
     // No timeline effects exist outside combat, even for a live variable.
     const mode =
@@ -151,11 +239,13 @@ export function createPanelResolver(p: Project, eventId: string) {
   ): {
     value?: number;
     perStack?: number;
+    unit?: Effect["unit"];
     x?: number;
     mode: string;
     error?: string;
   } {
     try {
+      e = leveled(e, "live");
       const x =
         e.valueMode === "number"
           ? undefined
@@ -170,6 +260,7 @@ export function createPanelResolver(p: Project, eventId: string) {
       return {
         value,
         perStack,
+        unit: effectUnit(e),
         x,
         mode: VALUE_MODES[e.valueMode],
       };
@@ -177,12 +268,13 @@ export function createPanelResolver(p: Project, eventId: string) {
       return { mode: VALUE_MODES[e.valueMode], error: (err as Error).message };
     }
   }
-  return { resolve, trace, panels, active };
+  return { resolve, trace, panels, active, level, levelLabel, evaluate };
 }
 export function calculateOutsidePanels(p: Project) {
   const resolver = createPanelResolver({ ...p, timeline: [] }, "");
   return p.characters.map((c) => ({
     id: c.id,
+    levels: resolver.levelLabel(c.id, "outside"),
     rows: VARIABLE_STATS.map((stat) => {
       try {
         return {

@@ -28,6 +28,13 @@ import {
   Empty,
 } from "./components";
 import {
+  LEVELS,
+  SKILL_GROUPS,
+  type SkillGroup,
+  baseSkillLevel,
+  skillGroup,
+  groupLevelLabel,
+  constellationRank,
   ELEMENTS,
   ASCENSION_STATS,
   ALL_STATS,
@@ -235,13 +242,10 @@ export function Characters({
                 }
               />
             </Field>
-            <Field label="命座">
-              <input
-                value={c.constellation}
-                placeholder="如：2"
-                onChange={(e) => patch({ constellation: e.target.value })}
-              />
-            </Field>
+            <RankSelect
+              character={c}
+              onChange={(constellation) => patch({ constellation })}
+            />
             <Field label="角色属性">
               <select
                 value={c.element}
@@ -724,6 +728,61 @@ export function Equipment({
     </>
   );
 }
+export function CharacterPicker({
+  characters,
+  active,
+  onChange,
+  detail,
+}: {
+  characters: Character[];
+  active: string;
+  onChange: (id: string) => void;
+  detail: (c: Character) => string;
+}) {
+  return (
+    <div className="character-grid equipment-character-grid">
+      {characters.map((c, i) => (
+        <button
+          key={c.id}
+          className={"character-card " + (c.id === active ? "selected" : "")}
+          aria-pressed={c.id === active}
+          onClick={() => onChange(c.id)}
+        >
+          <div className="character-preview">
+            <Avatar character={c} index={i} />
+            <div>
+              <h3>{charName(c, i)}</h3>
+              <p>{detail(c)}</p>
+            </div>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
+}
+export function RankSelect({
+  character,
+  onChange,
+}: {
+  character: Character;
+  onChange: (rank: string) => void;
+}) {
+  return (
+    <Field label="命座">
+      <select
+        aria-label="命座"
+        value={constellationRank(character)}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+          <option value={n} key={n}>
+            {n}命
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
 export function SkillForm({
   value,
   onChange,
@@ -746,51 +805,45 @@ export function SkillForm({
             onChange={(e) => patch({ name: e.target.value })}
           />
         </Field>
-        <Field label="所属角色">
-          <CharacterSelect
-            characters={characters}
-            value={value.characterId}
-            onChange={(characterId) =>
-              patch({
-                characterId,
-                name:
-                  !value.name ||
-                  value.name ===
-                    characters.find((c) => c.id === value.characterId)?.name
-                    ? (characters.find((c) => c.id === characterId)?.name ?? "")
-                    : value.name,
-                effects: value.effects.map((e) => ({
-                  ...e,
-                  sourceId: characterId,
-                })),
-              })
-            }
-          />
-        </Field>
+        {(!value.requiredRank || value.multipliers) && (
+          <Field label="技能所属类别">
+            <select
+              aria-label="技能所属类别"
+              value={skillGroup(value)}
+              onChange={(e) => patch({ group: e.target.value as SkillGroup })}
+            >
+              {SKILL_GROUPS.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
+          </Field>
+        )}
       </div>
-      <div className="segmented skill-type-tabs">
-        <button
-          className={value.kind === "damage" ? "active" : ""}
-          onClick={() => patch({ kind: "damage" })}
-        >
-          <Swords size={16} />
-          造成伤害
-        </button>
-        <button
-          className={value.kind === "effect" ? "active" : ""}
-          onClick={() => patch({ kind: "effect" })}
-        >
-          <Sparkles size={16} />
-          提供效果
-        </button>
-        <button
-          className={value.kind === "empty" ? "active" : ""}
-          onClick={() => patch({ kind: "empty" })}
-        >
-          <MessageSquare size={16} />
-          不造成伤害
-        </button>
-      </div>
+      {!value.requiredRank && (
+        <div className="segmented skill-type-tabs">
+          <button
+            className={value.kind === "damage" ? "active" : ""}
+            onClick={() => patch({ kind: "damage" })}
+          >
+            <Swords size={16} />
+            造成伤害
+          </button>
+          <button
+            className={value.kind === "effect" ? "active" : ""}
+            onClick={() => patch({ kind: "effect" })}
+          >
+            <Sparkles size={16} />
+            提供效果
+          </button>
+          <button
+            className={value.kind === "empty" ? "active" : ""}
+            onClick={() => patch({ kind: "empty" })}
+          >
+            <MessageSquare size={16} />
+            不造成伤害
+          </button>
+        </div>
+      )}
       {value.kind === "damage" ? (
         <>
           <DamageEditor
@@ -812,15 +865,70 @@ export function SkillForm({
                 ))}
               </select>
             </Field>
-            <Field label="技能倍率" hint="自动添加百分号">
+          </div>
+          {value.requiredRank && (
+            <label>
+              <input
+                type="checkbox"
+                checked={!!value.multipliers}
+                onChange={(event) =>
+                  patch({
+                    multipliers: event.target.checked
+                      ? LEVELS.map(() => value.multiplier)
+                      : undefined,
+                  })
+                }
+              />
+              按技能等级填写倍率
+            </label>
+          )}
+          {value.requiredRank && !value.multipliers ? (
+            <Field label="技能倍率">
               <Num
                 min={0}
                 value={value.multiplier}
-                onChange={(multiplier) => patch({ multiplier })}
                 unit="%"
+                onChange={(multiplier) => patch({ multiplier })}
               />
             </Field>
-          </div>
+          ) : (
+            <div className="skill-level-table">
+              <table>
+                <caption>各等级技能倍率</caption>
+                <thead>
+                  <tr>
+                    <th>等级</th>
+                    <th>伤害倍率</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {LEVELS.map((n, i) => (
+                    <tr key={n}>
+                      <th>{n}</th>
+                      <td>
+                        <Num
+                          min={0}
+                          label={n + "级技能倍率"}
+                          value={value.multipliers?.[i] ?? value.multiplier}
+                          unit="%"
+                          onChange={(v) =>
+                            patch({
+                              multipliers: LEVELS.map((_, j) =>
+                                i === j
+                                  ? v
+                                  : (value.multipliers?.[j] ??
+                                    value.multiplier),
+                              ),
+                            })
+                          }
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {value.damage.special ? (
             <p className="input-note">
               此技能按星月直伤公式计算。星月基础提升、专属增伤、额外提升及擢升统一来自生效效果；擢升百分数求和后使用
@@ -870,9 +978,19 @@ export function Skills({
   setDraft: (s: Skill | null) => void;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
-  function add() {
+  const [active, setActive] = useState(
+    draft?.characterId ?? p.characters[0].id,
+  );
+  const current = p.characters.find((c) => c.id === active) ?? p.characters[0];
+  function add(group: SkillGroup) {
     if (!draft) {
-      setDraft({ ...skill(p.characters[0].id), name: p.characters[0].name });
+      const s = skill(current.id);
+      setDraft({
+        ...s,
+        group,
+        damage: { ...s.damage, attack: group },
+        name: current.name,
+      });
       setTimeout(
         () =>
           document
@@ -888,37 +1006,70 @@ export function Skills({
         eyebrow="03 / SKILLS"
         title="技能与动作"
         description="按角色组织技能，定义伤害类型、倍率与提供的效果。"
-      >
-        <button className="btn primary" onClick={add} disabled={!!draft}>
-          <Plus size={17} />
-          添加技能
-        </button>
-      </SectionTitle>
-      {!p.skills.length && !draft && (
-        <div className="panel">
-          <Empty
-            icon={<Swords size={28} />}
-            title="从第一个技能开始"
-            detail="添加角色的普攻、重击、战技、大招，或一个提供效果的技能。"
-            action={
-              <button className="btn" onClick={add}>
-                <Plus size={16} />
+      />
+      <CharacterPicker
+        characters={p.characters}
+        active={current.id}
+        detail={groupLevelLabel}
+        onChange={(id) => {
+          setActive(id);
+          setEditing(null);
+        }}
+      />
+      <div className="panel panel-body form-grid three">
+        {SKILL_GROUPS.map((g) => (
+          <Field key={g} label={g + "等级"}>
+            <select
+              aria-label={g + "等级"}
+              value={baseSkillLevel(current, g)}
+              onChange={(e) => {
+                const level = Number(e.target.value);
+                update((p) => ({
+                  ...p,
+                  characters: p.characters.map((c) =>
+                    c.id === current.id
+                      ? {
+                          ...c,
+                          skillLevels: {
+                            普攻: 1,
+                            战技: 1,
+                            大招: 1,
+                            ...c.skillLevels,
+                            [g]: level,
+                          },
+                        }
+                      : c,
+                  ),
+                }));
+              }}
+            >
+              {LEVELS.map((n) => (
+                <option key={n}>{n}</option>
+              ))}
+            </select>
+          </Field>
+        ))}
+      </div>
+      {SKILL_GROUPS.map((g) => {
+        const items = p.skills.filter(
+          (s) =>
+            s.characterId === current.id &&
+            !s.requiredRank &&
+            skillGroup(s) === g,
+        );
+        return (
+          <div className="skill-group" key={g}>
+            <div className="group-header">
+              <h3>{g}</h3>
+              <span>{items.length} 个技能</span>
+              <button
+                className="btn small-btn"
+                disabled={!!draft}
+                onClick={() => add(g)}
+              >
+                <Plus size={15} />
                 添加技能
               </button>
-            }
-          />
-        </div>
-      )}
-      {p.characters.map((c, index) => {
-        const items = p.skills.filter((s) => s.characterId === c.id);
-        if (!items.length) return null;
-        return (
-          <div className="skill-group" key={c.id}>
-            <div className="group-header">
-              <Avatar small character={c} index={index} />
-              <h3>{charName(c, index)}</h3>
-              <span>{items.length} 个技能</span>
-              <div />
             </div>
             {items.map((s, i) => (
               <div className="panel skill-card" key={s.id}>
@@ -947,7 +1098,8 @@ export function Skills({
                   </button>
                   <strong className="multiplier">
                     {s.kind === "damage"
-                      ? `${s.multiplier}%`
+                      ? (s.multipliers?.[baseSkillLevel(current, g) - 1] ??
+                          s.multiplier) + "%"
                       : s.kind === "effect"
                         ? "效果"
                         : "—"}
@@ -1015,7 +1167,7 @@ export function Skills({
           </div>
         );
       })}
-      {draft && (
+      {draft && draft.characterId === current.id && (
         <div className="panel draft-card" id="new-skill">
           <div className="panel-header">
             <div>

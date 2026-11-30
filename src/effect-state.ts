@@ -1,3 +1,4 @@
+import { availableTimeline } from "./model";
 import {
   charName,
   emptySkillEffectKeys,
@@ -36,7 +37,7 @@ export type ActiveEffect = {
 };
 export function globalEffects(p: Project): ActiveEffect[] {
   return effectCatalog(p)
-    .filter((e) => e.automatic && e.effect.enabled !== false)
+    .filter((e) => e.automatic && !e.gated && e.effect.enabled !== false)
     .map((e) => ({
       key: e.key,
       effect: { ...e.effect, duration: null, stacks: undefined },
@@ -50,14 +51,15 @@ export function globalEffects(p: Project): ActiveEffect[] {
     }));
 }
 export function activeEffectsAt(p: Project, eventId: string): ActiveEffect[] {
-  if (!sortedTimeline(p.timeline).some((e) => e.id === eventId)) return [];
+  if (!sortedTimeline(availableTimeline(p)).some((e) => e.id === eventId))
+    return [];
   return [
     ...legacyActiveEffectsAt(p, eventId),
     ...realtimeTimeline(p, { eventId }).active,
   ];
 }
 function legacyActiveEffectsAt(p: Project, eventId: string): ActiveEffect[] {
-  const ordered = sortedTimeline(p.timeline),
+  const ordered = sortedTimeline(availableTimeline(p)),
     index = ordered.findIndex((e) => e.id === eventId);
   if (index < 0) return [];
   const now = ordered[index].time;
@@ -128,7 +130,8 @@ function legacyActiveEffectsAt(p: Project, eventId: string): ActiveEffect[] {
       const entry = definitions.get(event.effectKey);
       if (!entry)
         throw new Error("触发事件引用的效果不存在，请重新选择效果来源");
-      if (entry.automatic || entry.effect.enabled === false) continue;
+      if (entry.automatic || entry.gated || entry.effect.enabled === false)
+        continue;
       if (entry.effect.realtime) continue;
       applyTiming(
         entry.key,
@@ -144,6 +147,7 @@ function legacyActiveEffectsAt(p: Project, eventId: string): ActiveEffect[] {
       if (disabledKeys.has(event.effectKey)) continue;
       if (
         definitions.get(event.effectKey)?.automatic ||
+        definitions.get(event.effectKey)?.gated ||
         definitions.get(event.effectKey)?.effect.enabled === false
       )
         continue;
@@ -209,6 +213,7 @@ function legacyActiveEffectsAt(p: Project, eventId: string): ActiveEffect[] {
         (e) => e.enabled !== false && !isGlobalEffect(e) && !e.realtime,
       )) {
         const key = `${event.sourceKind}-${owner.id}-${e.id}`;
+        if (definitions.get(key)?.gated) continue;
         const row = {
           key: `${event.id}-${e.id}`,
           effect: { ...e, sourceId: owner.characterId },

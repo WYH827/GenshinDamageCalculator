@@ -2,7 +2,9 @@ import { test, expect } from "@playwright/test";
 import { newProject, effect, skill, STORAGE_KEY } from "../src/model";
 import { defaultTiming, effectCatalog } from "../src/effect-catalog";
 import { readFileSync } from "node:fs";
-const fixture = JSON.parse(readFileSync("tests/fixtures/enka-equipment.json", "utf8"));
+const fixture = JSON.parse(
+  readFileSync("tests/fixtures/enka-equipment.json", "utf8"),
+);
 
 test("persistent creation controls, enabled states, source defaults and filtered critical effects", async ({
   page,
@@ -47,22 +49,18 @@ test("persistent creation controls, enabled states, source defaults and filtered
     { id: "swap", kind: "switch", time: 8, characterId: p.characters[1].id },
   ];
   await page.goto("/");
-  await page
-    .getByLabel("导入方案文件", { exact: true })
-    .setInputFiles({
-      name: "p.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(p)),
-    });
+  await page.getByLabel("导入方案文件", { exact: true }).setInputFiles({
+    name: "p.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(p)),
+  });
   await page.getByRole("button", { name: "确认", exact: true }).click();
   const nav = (name: string) =>
     page.locator("nav").getByRole("button", { name }).click();
   await nav("环境/元素共鸣");
   await expect(page.locator(".effect-details")).toHaveAttribute("open", "");
-  await nav("天赋/命座");
-  await expect(
-    page.getByRole("heading", { name: "角色天赋/命座" }),
-  ).toBeVisible();
+  await nav("天赋");
+  await expect(page.getByRole("heading", { name: "角色天赋" })).toBeVisible();
   await nav("技能");
   await page
     .getByRole("button", { name: "添加技能", exact: true })

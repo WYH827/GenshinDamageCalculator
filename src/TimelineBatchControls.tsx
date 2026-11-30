@@ -126,6 +126,7 @@ export default function TimelineBatchControls({
                   {p.characters.find((c) => c.id === s.characterId)?.name ||
                     "未命名角色"}{" "}
                   · {s.name || "未命名技能"}
+                  {s.requiredRank ? "（" + s.requiredRank + "命）" : ""}
                 </option>
               ))}
             </select>

@@ -10,7 +10,7 @@ import { buildCombatAxis, type CombatAxisData } from "./combat-axis";
 
 export function calculateDetail(project: Project, event: TimelineEvent) {
   const effects = activeEffectsAt(project, event.id),
-    resolver = createPanelResolver(project, event.id);
+    resolver = createPanelResolver(project, event.id, effects);
   const characters = project.characters.map((c) => {
     const panels = resolver.panels.get(c.id)!;
     const stats = [
@@ -27,6 +27,7 @@ export function calculateDetail(project: Project, event: TimelineEvent) {
     ];
     return {
       id: c.id,
+      levels: resolver.levelLabel(c.id, "live"),
       rows: stats.map((stat) => {
         let live: number | null = null,
           outside: number | null = null,

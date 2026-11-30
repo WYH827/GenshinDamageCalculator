@@ -92,7 +92,7 @@ export default function EffectLibrary({
                 <div className="global-list">
                   {grouped.map((r) => (
                     <div
-                      className={`panel global-card ${r.effect.enabled === false ? "is-disabled" : ""}`}
+                      className={`panel global-card ${r.gated || r.effect.enabled === false ? "is-disabled" : ""}`}
                       key={r.key}
                     >
                       <EffectSourceVisual project={p} entry={r} />
@@ -102,23 +102,50 @@ export default function EffectLibrary({
                         <p>{effectSummary(r.effect)}</p>
                       </div>
                       <span className="soft-badge">
-                        {r.effect.enabled === false
+                        {r.gated || r.effect.enabled === false
                           ? "已禁用"
                           : global
                             ? "始终生效"
                             : REALTIME_KINDS[realtimeConfig(r.effect).kind]}
                       </span>
                       <EnableToggle
-                        enabled={r.effect.enabled}
+                        enabled={!r.gated && r.effect.enabled !== false}
                         label={`效果 ${r.effect.name}`}
-                        onChange={(enabled) =>
+                        onChange={(enabled) => {
+                          const owner =
+                            r.kind === "talent" || r.kind === "constellation"
+                              ? p.talents.find((t) => t.id === r.ownerId)
+                              : undefined;
+                          if (
+                            enabled &&
+                            owner?.rank &&
+                            owner.rank >
+                              Number(
+                                p.characters.find(
+                                  (c) => c.id === owner.characterId,
+                                )?.constellation || 0,
+                              )
+                          ) {
+                            window.alert("当前命座尚未解锁");
+                            return;
+                          }
+                          if (
+                            enabled &&
+                            owner?.enabled === false &&
+                            !window.confirm(
+                              "当前命座/天赋已关闭，是否打开其中的该效果？",
+                            )
+                          )
+                            return;
                           update((p) =>
                             updateCatalogEffect(p, r.key, {
                               ...r.effect,
                               enabled,
+                              whileParentOff:
+                                enabled && owner?.enabled === false,
                             }),
-                          )
-                        }
+                          );
+                        }}
                       />
                       <button
                         className="btn small-btn"
@@ -184,6 +211,7 @@ export default function EffectLibrary({
           onClose={() => setEditing(null)}
         >
           <EffectEditor
+            byLevel={entry.kind === "skill"}
             value={entry.effect}
             sourceLocked={!!entry.ownerId}
             environment={entry.kind === "global"}

@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { migrateEffectEvents } from "./effect-catalog";
+import { effectCatalog, migrateEffectEvents } from "./effect-catalog";
 import {
+  SKILL_GROUPS,
+  deleteSkill,
+  deleteTalent,
   ATTACKS,
   SCALINGS,
   ELEMENTS,
@@ -72,6 +75,9 @@ const damageSchema = z.object({
 });
 const characterSchema = z
   .object({
+    skillLevels: z
+      .record(z.enum(SKILL_GROUPS), num.int().min(1).max(15))
+      .optional(),
     avatarUrl: z.string().max(2000).optional(),
     id,
     name: text,
@@ -223,6 +229,27 @@ const mainStatsSchema = z.object({
   goblet: z.enum(GOBLET_STATS),
   circlet: z.enum(CIRCLET_STATS),
 });
+const formulaPresetSchema = z
+  .object({
+    threshold: num,
+    step: num.positive(),
+    change: num,
+    cap: positive.nullable(),
+    wholeSteps: z.boolean(),
+  })
+  .optional();
+
+const formulaRulesSchema = z
+  .array(
+    z.object({
+      id,
+      condition: z.string().max(500),
+      formula: z.string().max(500),
+    }),
+  )
+  .max(50)
+  .default([]);
+
 const effectSchema = z
   .object({
     enabled: z.boolean().optional(),
@@ -266,27 +293,27 @@ const effectSchema = z
       .string()
       .refine((v) => VARIABLE_STATS.includes(v as never), "未知角色属性"),
     advanced: z.boolean().default(false),
-    formulaPreset: z
-      .object({
-        threshold: num,
-        step: num.positive(),
-        change: num,
-        cap: positive.nullable(),
-        wholeSteps: z.boolean(),
-      })
-      .optional(),
+    formulaPreset: formulaPresetSchema,
+    formulas: formulaRulesSchema,
     stacks: stacksSchema.optional(),
     timingPreset: timingPresetSchema.optional(),
-    formulas: z
+    levelValues: z
       .array(
         z.object({
-          id,
-          condition: z.string().max(500),
-          formula: z.string().max(500),
+          unit: z.enum(["flat", "percent"]).optional(),
+          value: num,
+          coefficient: num,
+          formulas: formulaRulesSchema,
+          formulaPreset: formulaPresetSchema,
+          duration: positive.nullable(),
         }),
       )
-      .max(50)
-      .default([]),
+      .length(15)
+      .optional(),
+    levelGroups: z.array(z.enum(SKILL_GROUPS)).max(3).optional(),
+    durationTarget: z.string().max(500).optional(),
+    whileParentOff: z.boolean().optional(),
+    fixedRankBonus: z.boolean().optional(),
     global: z.boolean().default(false),
     category: z.enum(["global", "realtime"]).optional(),
     outsideActive: z.boolean().default(false),
@@ -372,6 +399,10 @@ const skillSchema = z
     name: text,
     characterId: id,
     kind: z.enum(["damage", "effect", "empty"]),
+    presetOwnerId: id.optional(),
+    requiredRank: num.int().min(1).max(6).optional(),
+    group: z.enum(SKILL_GROUPS).optional(),
+    multipliers: z.array(positive).length(15).optional(),
     multiplier: positive,
     scalingMode: z.enum(["base", "outside", "live"]).default("live"),
     astral: z
@@ -394,6 +425,15 @@ const skillSchema = z
         s.damage.scaling !== "全部"),
     "伤害技能需要指定属性、类型和乘区",
   );
+const talentSchema = z.object({
+  presetOwnerId: id.optional(),
+  id,
+  name: text,
+  characterId: id,
+  enabled: z.boolean().optional(),
+  rank: num.int().min(1).max(6).optional(),
+  effects: z.array(effectSchema).max(200),
+});
 const projectSchema = z
   .object({
     version: z.literal(1),
@@ -466,17 +506,7 @@ const projectSchema = z
     skills: z.array(skillSchema).max(2000),
     globals: z.array(effectSchema).max(2000),
     customEffects: z.array(effectSchema).max(2000).default([]),
-    talents: z
-      .array(
-        z.object({
-          id,
-          name: text,
-          characterId: id,
-          effects: z.array(effectSchema).max(200),
-        }),
-      )
-      .max(500)
-      .default([]),
+    talents: z.array(talentSchema).max(500).default([]),
     enemy: z
       .object({
         level: positive,
@@ -622,6 +652,9 @@ const presetSchema = z.discriminatedUnion("kind", [
     name: text,
     kind: z.literal("character"),
     data: characterSchema,
+    skills: z.array(skillSchema).max(2000).optional(),
+    talents: z.array(talentSchema).max(500).optional(),
+    partyIds: z.array(id).max(4).optional(),
   }),
   z.object({ id, name: text, kind: z.literal("weapon"), data: weaponSchema }),
 ]);
@@ -802,6 +835,124 @@ export function applyCharacterPreset(
   target: Character,
 ): Character {
   return { ...data, id: target.id };
+}
+export type CharacterPreset = Extract<Preset, { kind: "character" }>;
+export function characterPreset(
+  p: Project,
+  id: string,
+  name: string,
+): CharacterPreset {
+  return structuredClone({
+    id: uid(),
+    kind: "character",
+    name,
+    data: p.characters.find((c) => c.id === id)!,
+    partyIds: p.characters.map((c) => c.id),
+    skills: p.skills.filter((s) => s.characterId === id),
+    talents: p.talents.filter((t) => t.characterId === id),
+  });
+}
+export function applyCharacterBundle(
+  p: Project,
+  preset: CharacterPreset,
+  targetId: string,
+): Project {
+  const target = p.characters.find((c) => c.id === targetId)!;
+  const characters = p.characters.map((c) =>
+    c.id === targetId ? applyCharacterPreset(preset.data, target) : c,
+  );
+  if (!preset.skills && !preset.talents) return { ...p, characters };
+  const skills = structuredClone(preset.skills ?? []),
+    talents = structuredClone(preset.talents ?? []);
+  // Reapplying the same preset keeps matching destination actions and timeline events.
+  const ownSkills = p.skills.filter((s) => s.characterId === targetId),
+    ownTalents = p.talents.filter((t) => t.characterId === targetId);
+  const existingOwners = new Set([...p.skills, ...p.talents].map((x) => x.id));
+  const ownerIds = new Map<string, string>();
+  const keys = new Map<string, string>();
+  const ownerKind = (
+    o: Project["skills"][number] | Project["talents"][number],
+  ) => ("kind" in o ? "skill" : o.rank ? "constellation" : "talent");
+  for (const o of [...skills, ...talents]) {
+    const same = (ownerKind(o) === "skill" ? ownSkills : ownTalents).find(
+      (old) =>
+        (old.id === o.id || old.presetOwnerId === o.id) &&
+        ownerKind(old) === ownerKind(o),
+    );
+    const newId = same?.id ?? (existingOwners.has(o.id) ? uid() : o.id);
+    ownerIds.set(o.id, newId);
+    existingOwners.add(newId);
+    for (const e of o.effects) {
+      const oldKey = ownerKind(o) + "-" + o.id + "-" + e.id;
+      keys.set(oldKey, ownerKind(o) + "-" + newId + "-" + e.id);
+    }
+  }
+  const charIds = p.characters.map((c) => c.id);
+  // Prefer known teammates, then map the remaining source slots to remaining destination slots.
+  const teammates = new Map([[preset.data.id, targetId]]);
+  const other = (preset.partyIds ?? []).filter((id) => id !== preset.data.id);
+  for (const id of other)
+    if (id !== targetId && charIds.includes(id)) teammates.set(id, id);
+  const vacant = charIds.filter((id) => ![...teammates.values()].includes(id));
+  for (const id of other)
+    if (!teammates.has(id) && vacant.length) teammates.set(id, vacant.shift()!);
+  const remapChar = (id: string) =>
+    teammates.get(id) ?? (charIds.includes(id) ? id : targetId);
+  let next = { ...p, characters };
+  for (const s of ownSkills)
+    if (!skills.some((x) => ownerIds.get(x.id) === s.id))
+      next = deleteSkill(next, s.id);
+  for (const t of ownTalents)
+    if (!talents.some((x) => ownerIds.get(x.id) === t.id))
+      next = deleteTalent(next, t.id);
+  const remapSkill = (id: string) =>
+    ownerIds.get(id) ?? (next.skills.some((s) => s.id === id) ? id : undefined);
+  const remapOwner = <T extends Project["talents"][number]>(o: T): T => ({
+    ...o,
+    id: ownerIds.get(o.id)!,
+    presetOwnerId: o.id,
+    characterId: targetId,
+    effects: o.effects.map((e) => ({
+      ...e,
+      sourceId: targetId,
+      variableCharacterId: remapChar(e.variableCharacterId),
+      targetIds: [...new Set(e.targetIds.map(remapChar))],
+      boundSkillIds: e.boundSkillIds?.flatMap((id) => remapSkill(id) ?? []),
+      skillFilter:
+        e.skillFilter && remapSkill(e.skillFilter.id)
+          ? { ...e.skillFilter, id: remapSkill(e.skillFilter.id)! }
+          : undefined,
+      durationTarget: e.durationTarget
+        ? (keys.get(e.durationTarget) ?? e.durationTarget)
+        : undefined,
+    })),
+  });
+  const result = {
+    ...next,
+    skills: [
+      ...next.skills.filter((s) => s.characterId !== targetId),
+      ...skills.map(remapOwner),
+    ],
+    talents: [
+      ...next.talents.filter((t) => t.characterId !== targetId),
+      ...talents.map(remapOwner),
+    ],
+  };
+  const oldKeys = new Set(
+    effectCatalog(p)
+      .filter((row) => row.effect.sourceId === targetId)
+      .map((row) => row.key),
+  );
+  const keptKeys = new Set(effectCatalog(result).map((row) => row.key));
+  return {
+    ...result,
+    timeline: result.timeline.filter(
+      (e) =>
+        (e.kind !== "effectTrigger" && e.kind !== "stacks") ||
+        !oldKeys.has(e.effectKey) ||
+        keptKeys.has(e.effectKey),
+    ),
+  };
 }
 export function applyWeaponPreset(
   data: Weapon,

@@ -239,7 +239,13 @@ export function evaluateRules(
   return { value: evaluateFormula(match.formula, x), ruleId: match.id };
 }
 export function effectFormulaError(e: Effect) {
-  return e.valueMode !== "number" && e.advanced ? rulesError(e.formulas) : null;
+  if (e.valueMode === "number" || !e.advanced) return null;
+  if (!e.levelValues) return rulesError(e.formulas);
+  for (const [i, row] of e.levelValues.entries()) {
+    const error = rulesError(row.formulas);
+    if (error) return i + 1 + "级：" + error;
+  }
+  return null;
 }
 export function evaluateEffectValue(e: Effect, x: number) {
   return e.valueMode === "number"

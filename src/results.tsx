@@ -1,3 +1,4 @@
+import { availableTimeline } from "./model";
 import { useState, useMemo, useLayoutEffect } from "react";
 import CombatAxis from "./CombatAxis";
 import DamageDistribution from "./DamageDistribution";
@@ -54,7 +55,7 @@ export function damageLabel(d: Damage) {
 export function damageEvents(
   p: Project,
 ): { event: TimelineEvent; skill: Skill }[] {
-  return sortedTimeline(p.timeline).flatMap((event) => {
+  return sortedTimeline(availableTimeline(p)).flatMap((event) => {
     const skill =
       event.kind === "skill"
         ? p.skills.find((s) => s.id === event.skillId && s.kind === "damage")
@@ -133,6 +134,10 @@ function Snapshot({
                   )}
                 </strong>
               </div>
+              <p>
+                技能等级（普攻-战技-大招） ·{" "}
+                {detail.characters.find((x) => x.id === c.id)?.levels}
+              </p>
               <p className="panel-values-label">基础 / 局外 / 实时</p>
               <dl>
                 {rows.map(([label, value]) => (
@@ -216,7 +221,9 @@ function Snapshot({
                         {evaluation.perStack === undefined
                           ? "—"
                           : fmt(evaluation.perStack)}
-                        {effectUnit(e) === "percent" ? "%" : ""}
+                        {(evaluation.unit ?? effectUnit(e)) === "percent"
+                          ? "%"
+                          : ""}
                       </span>
                     )}
                     {stackBatches?.map((b, i) => (
@@ -276,7 +283,7 @@ function Snapshot({
                     <span className={evaluation.error ? "validation" : ""}>
                       {evaluation.error
                         ? `求值错误：${evaluation.error}`
-                        : `效果数值：${fmt(evaluation.value!)}${effectUnit(e) === "percent" ? "%" : ""}`}
+                        : `效果数值：${fmt(evaluation.value!)}${(evaluation.unit ?? effectUnit(e)) === "percent" ? "%" : ""}`}
                     </span>
                   </div>
                   <small>

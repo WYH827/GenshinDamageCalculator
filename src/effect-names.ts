@@ -44,7 +44,7 @@ export function syncEffectNames(p: Project): Project {
     ...p,
     weapons: names(p.weapons, "武器"),
     artifacts: names(p.artifacts, "圣遗物"),
-    talents: names(p.talents, "天赋/命座"),
+    talents: p.talents.map((t) => names([t], t.rank ? "命座" : "天赋")[0]),
     skills: names(p.skills, "技能"),
     globals: p.globals.map((e) => namedEffect(e, "环境/元素共鸣")),
     customEffects: (p.customEffects ?? []).map((e) =>

@@ -18,7 +18,7 @@ test("calculates ordinary damage, exposes formula and updates levels, constellat
   await page.goto("/");
   await page.getByLabel("角色名称", { exact: true }).fill("木偶");
   await page.getByLabel("角色简写", { exact: false }).fill("偶");
-  await page.getByLabel("命座", { exact: true }).fill("2");
+  await page.getByLabel("命座", { exact: true }).selectOption("2");
   const levels = page.getByRole("combobox", { name: "角色等级", exact: true });
   await expect(levels).toHaveValue("90");
   await expect(levels.locator("option")).toHaveCount(3);
@@ -82,7 +82,7 @@ test("calculates ordinary damage, exposes formula and updates levels, constellat
     .click();
   await page.getByLabel("技能名称", { exact: true }).fill("木偶E");
   await page
-    .getByRole("spinbutton", { name: "技能倍率", exact: false })
+    .getByRole("spinbutton", { name: "1级技能倍率", exact: true })
     .fill("200");
   await page.getByRole("button", { name: "完成编辑" }).click();
   await nav(page, "时间轴");

@@ -22,7 +22,7 @@ test("mainstats, physical bonus, weapon elemental stats and ignored options pers
   await elements.selectOption("水");
   await page.getByLabel("角色名称", { exact: true }).fill("木偶");
   await page.getByLabel("角色简写", { exact: false }).fill("偶");
-  await page.getByLabel("命座", { exact: true }).fill("0");
+  await page.getByLabel("命座", { exact: true }).selectOption("0");
   await page
     .getByLabel("突破属性类型", { exact: true })
     .selectOption("physicalBonus");

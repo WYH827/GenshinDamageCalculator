@@ -2,7 +2,7 @@ import authorAvatar from "./assets/author.jpg";
 const InformationDialogs = lazy(() => import("./InformationDialogsEntry"));
 import { SkillOptionsContext } from "./SkillOptionsContext";
 import { useCalculation } from "./useCalculation";
-import { Talents, EnemySection } from "./additional-sections";
+import { Constellations, Talents, EnemySection } from "./additional-sections";
 import { globalEffects } from "./effect-state";
 import {
   effectCatalog,
@@ -87,7 +87,8 @@ import {
 import Results from "./results";
 import { teamCosts } from "./model";
 import {
-  applyCharacterPreset,
+  characterPreset,
+  applyCharacterBundle,
   applyWeaponPreset,
   downloadJson,
   parsePreset,
@@ -101,7 +102,13 @@ const TABS = [
   { id: "weapons", label: "武器", sub: "WEAPONS", icon: Swords },
   { id: "skills", label: "技能", sub: "SKILLS", icon: Crosshair },
   { id: "artifacts", label: "圣遗物", sub: "ARTIFACTS", icon: Gem },
-  { id: "talents", label: "天赋/命座", sub: "TALENTS", icon: Leaf },
+  {
+    id: "constellations",
+    label: "命座",
+    sub: "CONSTELLATIONS",
+    icon: Sparkles,
+  },
+  { id: "talents", label: "天赋", sub: "TALENTS", icon: Leaf },
   { id: "globals", label: "环境/元素共鸣", sub: "ENVIRONMENT", icon: Sparkles },
   { id: "effects", label: "效果列表", sub: "EFFECT LIBRARY", icon: Sparkles },
   { id: "enemy", label: "敌方属性", sub: "ENEMY", icon: Crosshair },
@@ -263,12 +270,7 @@ export default function App() {
     const { kind, id, name } = presetDialog;
     const preset: Preset =
       kind === "character"
-        ? {
-            id: uid(),
-            kind,
-            name: name.trim(),
-            data: structuredClone(project.characters.find((c) => c.id === id)!),
-          }
+        ? characterPreset(project, id, name.trim())
         : {
             id: uid(),
             kind,
@@ -287,12 +289,7 @@ export default function App() {
     const targetId = presetDialog.id;
     update((p) =>
       preset.kind === "character"
-        ? {
-            ...p,
-            characters: p.characters.map((c) =>
-              c.id === targetId ? applyCharacterPreset(preset.data, c) : c,
-            ),
-          }
+        ? applyCharacterBundle(p, preset, targetId)
         : {
             ...p,
             weapons: p.weapons.map((w) =>
@@ -356,7 +353,11 @@ export default function App() {
     weapons: "04",
     skills: String(project.skills.length).padStart(2, "0"),
     artifacts: "04",
-    talents: String(project.talents.length).padStart(2, "0"),
+    constellations: "06",
+    talents: String(project.talents.filter((t) => !t.rank).length).padStart(
+      2,
+      "0",
+    ),
     enemy: "01",
     effects: String(effectCatalog(project).length).padStart(2, "0"),
     globals: String(project.globals.length).padStart(2, "0"),
@@ -391,6 +392,14 @@ export default function App() {
         );
       case "enemy":
         return <EnemySection project={project} update={update} />;
+      case "constellations":
+        return (
+          <Constellations
+            project={project}
+            update={update}
+            remove={removeSkill}
+          />
+        );
       case "talents":
         return (
           <Talents
@@ -398,8 +407,8 @@ export default function App() {
             update={update}
             remove={(t) =>
               setConfirm({
-                title: `删除天赋/命座「${t.name || "未命名"}」？`,
-                detail: "引用该天赋/命座的触发事件也将一并删除。",
+                title: `删除天赋「${t.name || "未命名"}」？`,
+                detail: "引用该天赋的触发事件也将一并删除。",
                 action: () => update((p) => deleteTalent(p, t.id)),
               })
             }
@@ -430,7 +439,7 @@ export default function App() {
                 <Empty
                   icon={<Sparkles size={28} />}
                   title="让队伍的加成在这里汇合"
-                  detail="添加队伍增益或敌方抗性变化；角色天赋/命座请在独立天赋/命座板块配置。"
+                  detail="添加队伍增益或敌方抗性变化；角色天赋与命座请在对应栏目配置。"
                   action={
                     <button className="btn" onClick={() => addEffect()}>
                       <Plus size={16} />
@@ -513,7 +522,19 @@ export default function App() {
     }
   }
   return (
-    <SkillOptionsContext.Provider value={project.skills}>
+    <SkillOptionsContext.Provider
+      value={{
+        skills: project.skills,
+        durationOptions: effectCatalog(project)
+          .filter((r) => !r.automatic)
+          .map((r) => ({
+            id: r.effect.id,
+            key: r.key,
+            name: r.effect.name,
+            source: r.source,
+          })),
+      }}
+    >
       <div className="app-shell">
         <aside className="sidebar">
           <a
@@ -922,7 +943,10 @@ export default function App() {
                     placeholder="为这份预设取个名字"
                     value={presetDialog.name}
                     onChange={(e) =>
-                      setPresetDialog({ ...presetDialog, name: e.target.value })
+                      setPresetDialog({
+                        ...presetDialog,
+                        name: e.target.value,
+                      })
                     }
                   />
                 </Field>
@@ -937,14 +961,16 @@ export default function App() {
                     disabled={!presetDialog.name.trim()}
                     onClick={() => {
                       const { kind, id, name } = presetDialog;
-                      const data =
+                      const preset =
                         kind === "character"
-                          ? project.characters.find((c) => c.id === id)
-                          : project.weapons.find((w) => w.id === id);
-                      downloadJson(
-                        { id: uid(), kind, name, data },
-                        `${name}.preset.json`,
-                      );
+                          ? characterPreset(project, id, name)
+                          : {
+                              id: uid(),
+                              kind,
+                              name,
+                              data: project.weapons.find((w) => w.id === id),
+                            };
+                      downloadJson(preset, `${name}.preset.json`);
                     }}
                   >
                     <ArrowDownToLine size={16} />

@@ -28,6 +28,9 @@ import ScheduleEditor from "./ScheduleEditor";
 import { realtimeTimeline, effectEventBadge } from "./realtime-state";
 import EffectTimingEditor, { timingSummary } from "./EffectTimingEditor";
 import {
+  skillLockReason,
+  skillGroup,
+  baseSkillLevel,
   sortedTimeline,
   endTime,
   charName,
@@ -62,8 +65,8 @@ export default function TimelineSection({
   openLibrary: () => void;
 }) {
   const catalog = effectCatalog(p),
-    automatic = catalog.filter((r) => r.automatic),
-    realtime = catalog.filter((r) => !r.automatic);
+    automatic = catalog.filter((r) => r.automatic && !r.gated),
+    realtime = catalog.filter((r) => !r.automatic && !r.gated);
   const [draft, setDraft] = useState<TriggerDraft | null>(null);
   const [skillDraft, setSkillDraft] = useState<{
     skillId: string;
@@ -109,6 +112,7 @@ export default function TimelineSection({
       return { ...realtimeTimeline(p, { collect: true }), error: "" };
     } catch (error) {
       return {
+        presetDurations: new Map<string, Map<string, number | null>>(),
         statuses: new Map(),
         changes: [],
         truncated: false,
@@ -116,7 +120,7 @@ export default function TimelineSection({
       };
     }
   }, [p]);
-  const draftStatus = useMemo(() => {
+  const draftState = useMemo(() => {
     if (!draft) return undefined;
     const event: TimelineEvent = {
       id: draft.id ?? "draft-trigger",
@@ -132,15 +136,40 @@ export default function TimelineSection({
       return realtimeTimeline(
         { ...p, timeline },
         { eventId: event.id, before: true },
-      ).statuses.get(event.id)?.[draft.effectKey];
+      );
     } catch {
       return undefined;
     }
   }, [p, draft]);
+  function effectiveDefinition(
+    entry: ReturnType<typeof effectCatalog>[number],
+    durations?: Map<string, number | null>,
+  ) {
+    if (!entry.effect.realtime || !durations?.has(entry.key))
+      return entry.effect;
+    return {
+      ...entry.effect,
+      realtime: {
+        ...entry.effect.realtime,
+        duration: durations.get(entry.key)!,
+      },
+    };
+  }
+  const draftEntry = realtime.find((r) => r.key === draft?.effectKey);
+  const draftDefinition =
+    draftEntry &&
+    effectiveDefinition(
+      draftEntry,
+      draftState?.presetDurations.get(draft?.id ?? "draft-trigger"),
+    );
   const boundEditor = (
     entry: ReturnType<typeof effectCatalog>[number],
     e: TimelineEvent,
   ) => {
+    const definition = effectiveDefinition(
+      entry,
+      state.presetDurations.get(e.id),
+    );
     const own =
       e.kind === "skill" &&
       entry.kind === "skill" &&
@@ -158,8 +187,8 @@ export default function TimelineSection({
           false;
     return (
       <EffectTimingEditor
-        effect={entry.effect}
-        value={saved ?? defaultTiming(entry.effect)}
+        effect={definition}
+        value={saved ?? defaultTiming(definition)}
         usePreset={preset}
         status={state.statuses.get(e.id)?.[entry.key]}
         onChange={(timing) =>
@@ -182,7 +211,7 @@ export default function TimelineSection({
                   ...event,
                   usePreset,
                   timing: eventTiming(
-                    entry.effect,
+                    definition,
                     event.timing,
                     usePreset || preset,
                   ),
@@ -196,7 +225,7 @@ export default function TimelineSection({
                   effectTimings: {
                     ...event.effectTimings,
                     [entry.key]: eventTiming(
-                      entry.effect,
+                      definition,
                       saved,
                       usePreset || preset,
                     ),
@@ -424,6 +453,7 @@ export default function TimelineSection({
               : e.kind === "switch"
                 ? `切换角色：${p.characters.find((c) => c.id === e.characterId)?.name || "未命名角色"}`
                 : s?.name || "未命名技能";
+          const locked = s ? skillLockReason(p, s) : "";
           const priorTime = eventIndex ? ordered[eventIndex - 1].time : -1;
           const changes = state.changes.filter(
             (change) => change.time > priorTime && change.time <= e.time,
@@ -446,7 +476,7 @@ export default function TimelineSection({
                 className={`timeline-event-group ${generated ? "generated-event-group" : ""}`}
               >
                 <div
-                  className={`timeline-row event-${category} ${e.enabled === false || r?.effect.enabled === false ? "is-disabled" : ""} ${generated ? "readonly-event" : ""} ${selectedIds.has(e.id) ? "event-selected" : ""}`}
+                  className={`timeline-row event-${category} ${locked ? "rank-locked" : ""} ${locked || r?.gated || e.enabled === false || r?.effect.enabled === false ? "is-disabled" : ""} ${generated ? "readonly-event" : ""} ${selectedIds.has(e.id) ? "event-selected" : ""}`}
                 >
                   {selecting && !generated && (
                     <input
@@ -509,6 +539,8 @@ export default function TimelineSection({
                                 ),
                                 false,
                               )}
+                        {s?.requiredRank ? " · " + s.requiredRank + "命" : ""}
+                        {locked && " · " + locked}
                         {generated ? " · 自动" : ""}
                         {e.kind === "skill" && e.repeat ? " · 循环规则" : ""}
                       </span>
@@ -561,6 +593,9 @@ export default function TimelineSection({
                                 .map((s) => (
                                   <option key={s.id} value={s.id}>
                                     {s.name || "未命名技能"}
+                                    {s.requiredRank
+                                      ? "（" + s.requiredRank + "命）"
+                                      : ""}
                                   </option>
                                 ))}
                             </optgroup>
@@ -617,7 +652,10 @@ export default function TimelineSection({
                           {timingSummary(
                             r
                               ? eventTiming(
-                                  r.effect,
+                                  effectiveDefinition(
+                                    r,
+                                    state.presetDurations.get(e.id),
+                                  ),
                                   e.timing,
                                   e.usePreset !== false,
                                 )
@@ -632,7 +670,19 @@ export default function TimelineSection({
                       <>
                         <span>
                           {s.damage.element} · {s.damage.attack} ·{" "}
-                          {s.multiplier}%
+                          {s.multipliers
+                            ? skillGroup(s) +
+                              "等级倍率 · 基础 " +
+                              s.multipliers[
+                                baseSkillLevel(
+                                  p.characters.find(
+                                    (c) => c.id === s.characterId,
+                                  )!,
+                                  skillGroup(s),
+                                ) - 1
+                              ] +
+                              "%"
+                            : s.multiplier + "%"}
                         </span>
                         <small>
                           {s.damage.scaling}乘区 {s.damage.special}
@@ -827,7 +877,7 @@ export default function TimelineSection({
                   <div className="bound-effects-children">
                     {bound.map((entry) => (
                       <div
-                        className={`timeline-row bound-effect-row event-effect ${e.enabled === false || entry.effect.enabled === false || e.disabledEffectKeys?.includes(entry.key) ? "is-disabled" : ""} ${generated ? "readonly-event" : ""}`}
+                        className={`timeline-row bound-effect-row event-effect ${locked ? "rank-locked" : ""} ${locked || entry.gated || e.enabled === false || entry.effect.enabled === false || e.disabledEffectKeys?.includes(entry.key) ? "is-disabled" : ""} ${generated ? "readonly-event" : ""}`}
                         key={`${e.id}-${entry.key}`}
                       >
                         <div className="timeline-time">
@@ -989,18 +1039,22 @@ export default function TimelineSection({
               onChange={(time) => setDraft({ ...draft, time })}
             />
           </Field>
-          {realtime.find((r) => r.key === draft.effectKey) && (
+          {draftDefinition && (
             <EffectTimingEditor
-              effect={realtime.find((r) => r.key === draft.effectKey)!.effect}
+              effect={draftDefinition}
               usePreset={draft.usePreset}
               value={draft.timing}
-              status={draftStatus}
+              status={
+                draftState?.statuses.get(draft.id ?? "draft-trigger")?.[
+                  draft.effectKey
+                ]
+              }
               onPresetChange={(usePreset) =>
                 setDraft({
                   ...draft,
                   usePreset,
                   timing: eventTiming(
-                    realtime.find((r) => r.key === draft.effectKey)!.effect,
+                    draftDefinition,
                     draft.timing,
                     usePreset || draft.usePreset,
                   ),
@@ -1048,6 +1102,7 @@ export default function TimelineSection({
               {p.skills.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name || "未命名技能"}
+                  {s.requiredRank ? "（" + s.requiredRank + "命）" : ""}
                 </option>
               ))}
             </select>

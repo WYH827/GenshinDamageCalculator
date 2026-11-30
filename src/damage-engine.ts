@@ -1,5 +1,8 @@
 import { createPanelResolver } from "./panels";
 import {
+  availableTimeline,
+  skillGroup,
+  skillLockReason,
   effectTargetIds,
   isEnemyEffect,
   isDamageEffect,
@@ -164,6 +167,8 @@ export function evaluateDamage(
   const result: DamageResult = { event, skill, effects: [] };
   try {
     const c = p.characters.find((c) => c.id === skill.characterId);
+    const locked = skillLockReason(p, skill);
+    if (locked) throw new Error(locked);
     if (!c) throw new Error("伤害角色不存在");
     if (c.elementNeedsReview) throw new Error("请先确认角色元素属性");
     const hit = skill.damage,
@@ -188,6 +193,10 @@ export function evaluateDamage(
     const starElementBonus =
       !special && ["冰", "雷"].includes(hit.element) ? (stars?.bonus ?? 0) : 0;
     const resolver = createPanelResolver(p, event.id);
+    const originalMultiplier =
+      skill.multipliers?.[
+        resolver.level(c.id, skillGroup(skill), "live") - 1
+      ] ?? skill.multiplier;
     let addM = 0,
       boostM = 0,
       baseAdd = 0,
@@ -221,6 +230,11 @@ export function evaluateDamage(
       const reason = relevant(e, skill, amplification);
       if (reason) {
         use.reason = reason;
+        continue;
+      }
+      if (e.type === "改变效果默认持续时间") {
+        use.status = "panel";
+        use.reason = "在目标效果按预设触发时调整持续时间";
         continue;
       }
       if (!effectTargetValid(e)) {
@@ -267,14 +281,14 @@ export function evaluateDamage(
         "擢升",
         "增幅反应增伤",
       ].includes(e.type);
-      if (percent && e.unit !== "percent") {
+      if (percent && evaluation.unit !== "percent") {
         use.status = "error";
         use.reason = "该乘区需要百分比单位";
         throw new Error(`${use.name}：${use.reason}`);
       }
       if (
         ["基础值加成", "星月额外提升"].includes(e.type) &&
-        e.unit !== "flat"
+        evaluation.unit !== "flat"
       ) {
         use.status = "error";
         use.reason = "该项目需要固定数值单位";
@@ -346,7 +360,7 @@ export function evaluateDamage(
       "伤害依赖属性",
     );
     const effectiveMultiplier =
-      nonnegative((skill.multiplier + addM) / 100, "技能有效倍率") *
+      nonnegative((originalMultiplier + addM) / 100, "技能有效倍率") *
       nonnegative(1 + boostM / 100, "倍率提升系数");
     const critRate = resolver.resolve(c.id, "暴击率", "live") + critRateBonus,
       critDamage = nonnegative(
@@ -450,7 +464,7 @@ export function evaluateDamage(
       family: special ? "astral" : "normal",
       scaling,
       scalingMode: skill.scalingMode,
-      originalMultiplier: skill.multiplier,
+      originalMultiplier,
       addedMultiplier: addM,
       multiplierBoost: boostM,
       multiplier: effectiveMultiplier,
@@ -499,7 +513,7 @@ export function evaluateDamage(
 }
 export function calculateProject(p: Project) {
   const byId = new Map(p.skills.map((s) => [s.id, s]));
-  const rows = sortedTimeline(p.timeline).flatMap((event) => {
+  const rows = sortedTimeline(availableTimeline(p)).flatMap((event) => {
     if (event.kind !== "skill" || event.repeat) return [];
     const s = byId.get(event.skillId);
     if (!s || s.kind !== "damage") return [];

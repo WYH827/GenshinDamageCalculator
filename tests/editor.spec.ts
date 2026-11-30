@@ -355,6 +355,7 @@ test("timeline sorting, character order, reference cleanup, and responsive scree
     ),
   ).toBe(true);
   await nav(page, "技能");
+  await page.locator(".character-card").filter({ hasText: "木偶" }).click();
   await page
     .getByRole("button", { name: "删除技能 木偶E", exact: true })
     .click();

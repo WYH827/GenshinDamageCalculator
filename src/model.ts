@@ -18,6 +18,25 @@ export const starsForLevel = (level: number): 0 | 1 | 3 =>
   level === 100 ? 3 : level === 95 ? 1 : 0;
 export const constellationLabel = (c: Character) =>
   `${c.level === 95 || c.level === 100 ? `${c.level}级` : ""}${c.constellation || "0"}`;
+export const SKILL_GROUPS = ["普攻", "战技", "大招"] as const;
+export type SkillGroup = (typeof SKILL_GROUPS)[number];
+export const LEVELS = Array.from({ length: 15 }, (_, i) => i + 1);
+export const clampSkillLevel = (v: number) =>
+  Math.max(1, Math.min(15, Math.trunc(v)));
+export const skillGroup = (s: Skill): SkillGroup => {
+  if (s.group) return s.group;
+  if (s.kind !== "damage" && /大招|爆发|Q/i.test(s.name)) return "大招";
+  return s.damage.attack === "大招" || s.damage.attack === "战技"
+    ? s.damage.attack
+    : "普攻";
+};
+export const baseSkillLevel = (c: Character, g: SkillGroup) =>
+  c.skillLevels?.[g] ?? 1;
+export const groupLevelLabel = (c: Character) =>
+  SKILL_GROUPS.map((g) => baseSkillLevel(c, g)).join("-");
+export const CONSTELLATIONS = [1, 2, 3, 4, 5, 6] as const;
+export const constellationRank = (c: Character) =>
+  Math.max(0, Math.min(6, parseInt(c.constellation, 10) || 0));
 export const ATTACKS = ["普攻", "重击", "战技", "大招"] as const;
 export const VARIABLE_STATS = [
   "生命值",
@@ -104,6 +123,8 @@ export const SPECIALS = [
   "星扩散",
 ] as const;
 export const EFFECT_TYPES = [
+  "改变技能等级",
+  "改变效果默认持续时间",
   "生命值",
   "攻击力",
   "防御力",
@@ -399,6 +420,7 @@ export type Damage = {
   special: (typeof SPECIALS)[number] | "";
 };
 export type Character = {
+  skillLevels?: Record<SkillGroup, number>;
   avatarUrl?: string;
   id: string;
   name: string;
@@ -431,7 +453,20 @@ export type EffectOrigin = {
   kind: "weapon" | "artifact" | "talent" | "skill" | "global";
   name: string;
 };
+export type LevelEffectValue = {
+  unit?: "flat" | "percent";
+  value: number;
+  coefficient: number;
+  formulas: FormulaRule[];
+  formulaPreset?: FormulaPreset;
+  duration: number | null;
+};
 export type Effect = {
+  levelValues?: LevelEffectValue[];
+  levelGroups?: SkillGroup[];
+  durationTarget?: string;
+  fixedRankBonus?: boolean;
+  whileParentOff?: boolean;
   enabled?: boolean;
   id: string;
   name: string;
@@ -539,6 +574,10 @@ export function artifactMainStatLabel(
   );
 }
 export type Skill = {
+  presetOwnerId?: string;
+  requiredRank?: number;
+  group?: SkillGroup;
+  multipliers?: number[];
   id: string;
   name: string;
   characterId: string;
@@ -549,11 +588,68 @@ export type Skill = {
   effects: Effect[];
 };
 export type Talent = {
+  presetOwnerId?: string;
+  rank?: number;
+  enabled?: boolean;
   id: string;
   name: string;
   characterId: string;
   effects: Effect[];
 };
+export function talentGate(t: Talent, c: Character, e: Effect) {
+  return (
+    (!t.rank || t.rank <= constellationRank(c)) &&
+    (t.enabled !== false || !!e.whileParentOff)
+  );
+}
+export function toggleTalent(t: Talent, enabled: boolean): Talent {
+  return {
+    ...t,
+    enabled,
+    effects: t.effects.map((e) => ({ ...e, enabled, whileParentOff: false })),
+  };
+}
+export function rankTalent(c: Character, rank: number): Talent {
+  const id = uid();
+  const bonus: Effect = {
+    ...effect(c.id, true),
+    id: uid(),
+    type: "改变技能等级",
+    fixedRankBonus: true,
+    value: 3,
+    unit: "flat",
+    target: "self",
+    category: "global",
+    global: true,
+    outsideActive: true,
+    levelGroups: [],
+    name: "技能等级 +3",
+    nameMode: "custom",
+  };
+  return {
+    id,
+    characterId: c.id,
+    name: rank + "命",
+    rank,
+    effects: rank === 3 || rank === 5 ? [bonus] : [],
+  };
+}
+export function levelEffectRow(e: Effect, level: number): LevelEffectValue {
+  return (
+    e.levelValues?.[level - 1] ?? {
+      value: e.value,
+      coefficient: e.coefficient,
+      formulas: e.formulas,
+      formulaPreset: e.formulaPreset,
+      duration: e.realtime ? e.realtime.duration : e.duration,
+    }
+  );
+}
+export function levelEffectUnit(e: Effect, row: LevelEffectValue) {
+  return e.type === "擢升"
+    ? "percent"
+    : effectUnit({ ...e, unit: row.unit ?? e.unit });
+}
 export type Enemy = { level: number; resistance: Record<Element, number> };
 export const defaultEnemy = (): Enemy => ({
   level: 100,
@@ -623,7 +719,15 @@ export type Project = {
   timeline: TimelineEvent[];
 };
 export type Preset =
-  | { id: string; name: string; kind: "character"; data: Character }
+  | {
+      id: string;
+      name: string;
+      kind: "character";
+      data: Character;
+      skills?: Skill[];
+      talents?: Talent[];
+      partyIds?: string[];
+    }
   | { id: string; name: string; kind: "weapon"; data: Weapon };
 export const uid = () => crypto.randomUUID();
 export const damage = (all = false): Damage => ({
@@ -837,7 +941,31 @@ export function sortedTimeline(
 export function emptySkillEffectKeys(_p: Project) {
   return new Set<string>();
 }
-export const endTime = (p: Project) => timelineEnd(p.timeline);
+export function skillLockReason(p: Project, s: Skill): string {
+  if (!s.requiredRank) return "";
+  const c = p.characters.find((c) => c.id === s.characterId);
+  if (!c || constellationRank(c) < s.requiredRank)
+    return "需要" + s.requiredRank + "命";
+  if (
+    p.talents.some(
+      (t) =>
+        t.characterId === s.characterId &&
+        t.rank === s.requiredRank &&
+        t.enabled === false,
+    )
+  )
+    return s.requiredRank + "命已关闭";
+  return "";
+}
+export function availableTimeline(p: Project) {
+  const locked = new Set(
+    p.skills.filter((s) => skillLockReason(p, s)).map((s) => s.id),
+  );
+  return locked.size
+    ? p.timeline.filter((e) => e.kind !== "skill" || !locked.has(e.skillId))
+    : p.timeline;
+}
+export const endTime = (p: Project) => timelineEnd(availableTimeline(p));
 export function deleteSkill(p: Project, id: string): Project {
   const clean = (e: Effect): Effect =>
     e.boundSkillIds?.includes(id)
@@ -870,7 +998,12 @@ export function deleteSkill(p: Project, id: string): Project {
 }
 export function moveSkill(p: Project, id: string, direction: number): Project {
   const current = p.skills.find((s) => s.id === id)!;
-  const group = p.skills.filter((s) => s.characterId === current.characterId);
+  const group = p.skills.filter(
+    (s) =>
+      s.characterId === current.characterId &&
+      s.requiredRank === current.requiredRank &&
+      skillGroup(s) === skillGroup(current),
+  );
   const index = group.findIndex((s) => s.id === id);
   const neighbor = group[index + direction];
   if (!neighbor) return p;
@@ -893,6 +1026,7 @@ export function foregroundAt(p: Project, eventId: string): string {
   return current;
 }
 export function effectTargetValid(e: Effect): boolean {
+  if (e.type === "改变效果默认持续时间") return !!e.durationTarget;
   return (
     isEnemyEffect(e.type) ||
     (e.target === "custom"
@@ -955,7 +1089,10 @@ export function deleteTalent(p: Project, id: string): Project {
           e.sourceKind !== "talent" ||
           e.sourceId !== id) &&
         ((e.kind !== "stacks" && e.kind !== "effectTrigger") ||
-          !e.effectKey.startsWith(`talent-${id}-`)),
+          !(
+            e.effectKey.startsWith("talent-" + id + "-") ||
+            e.effectKey.startsWith("constellation-" + id + "-")
+          )),
     ),
   };
 }
@@ -968,7 +1105,12 @@ export const usesDirectVariableValue = (
 export const effectUnit = (
   e: Pick<Effect, "type" | "valueMode" | "unit">,
 ): Effect["unit"] =>
-  usesDirectVariableValue(e) || isIndependentEffect(e.type) ? "flat" : e.unit;
+  usesDirectVariableValue(e) ||
+  isIndependentEffect(e.type) ||
+  e.type === "改变技能等级" ||
+  e.type === "改变效果默认持续时间"
+    ? "flat"
+    : e.unit;
 
 export const STAR_SUPERCONDUCT_TABLE = [
   { stacks: 1, energy: 0, bonus: 20, coefficient: 1 },

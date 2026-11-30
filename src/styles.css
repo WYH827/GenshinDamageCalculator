@@ -4456,3 +4456,16 @@ select:disabled {
 .enka-provider-option svg { flex-shrink:0; }
 .enka-provider-option > span, .enka-provider-trigger > span { min-width:0; overflow-wrap:anywhere; }
 @media (max-width:600px) { .enka-provider-trigger, .enka-provider-option { font-size:11px; } }
+
+.skill-level-table { overflow-x:auto; margin:12px 0; }
+.skill-level-table table { width:100%; border-collapse:collapse; font-size:13px; }
+.skill-level-table caption { text-align:left; font-weight:600; padding:7px 0; }
+.skill-level-table th, .skill-level-table td { text-align:left; border-bottom:1px solid var(--border); padding:5px 9px; }
+.skill-level-table tbody th { width:4em; }
+.skill-level-table td .number-input { display:inline-flex; max-width:140px; margin-right:6px; }
+.skill-level-table td label { white-space:nowrap; }
+.rank-panel { margin:12px 0; }
+.rank-panel.unlocked { border-color:#a4bc96; background:#f5f9f1; }
+
+.timeline-row.rank-locked { background:#eef0ec; color:#788274; filter:grayscale(.9); }
+.timeline-row.rank-locked .event-kind-badge { text-decoration:none; background:#e1e5df; }

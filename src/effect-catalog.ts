@@ -1,5 +1,7 @@
 import {
   charName,
+  talentGate,
+  type Talent,
   sortedEquipment,
   uid,
   type Effect,
@@ -19,7 +21,8 @@ import { boundedActiveFor } from "./schedule";
 export const EFFECT_SOURCE_LABELS = {
   weapon: "武器",
   artifact: "圣遗物",
-  talent: "天赋/命座",
+  talent: "天赋",
+  constellation: "命座",
   skill: "技能",
   global: "环境/元素共鸣",
   custom: "独立效果",
@@ -33,6 +36,7 @@ export type CatalogEffect = {
   source: string;
   automatic: boolean;
   defaultName: string;
+  gated?: boolean;
 };
 export const isGlobalEffect = (e: Effect, environment = false) =>
   e.category ? e.category === "global" : environment || e.global;
@@ -63,15 +67,23 @@ export function effectCatalog(p: Project): CatalogEffect[] {
   for (const [kind, owners] of [
     ["weapon", p.weapons],
     ["artifact", p.artifacts],
-    ["talent", p.talents],
+    ["talent", p.talents.filter((t) => !t.rank)],
+    ["constellation", p.talents.filter((t) => t.rank)],
     ["skill", p.skills],
   ] as const)
-    for (const owner of sortedEquipment(owners, p.characters))
+    for (const owner of sortedEquipment<Talent>(owners, p.characters))
       for (const e of owner.effects)
         rows.push({
           key: `${kind}-${owner.id}-${e.id}`,
           kind,
           ownerId: owner.id,
+          gated:
+            (kind === "talent" || kind === "constellation") &&
+            !talentGate(
+              owner,
+              p.characters.find((c) => c.id === owner.characterId)!,
+              e,
+            ),
           effect: namedEffect(
             { ...e, sourceId: owner.characterId },
             defaultEffectName(
@@ -178,11 +190,13 @@ export function realtimeConfig(e: Effect): RealtimeConfig {
   if (e.realtime)
     return {
       ...e.realtime,
-      activeFor: boundedActiveFor(
-        e.realtime.kind,
-        e.realtime.duration,
-        e.realtime.activeFor,
-      ),
+      activeFor: e.levelValues
+        ? e.realtime.activeFor
+        : boundedActiveFor(
+            e.realtime.kind,
+            e.realtime.duration,
+            e.realtime.activeFor,
+          ),
     };
   const t = timingPreset(e);
   const mode = t.mode ?? e.stacks?.mode ?? "direct";
@@ -338,6 +352,7 @@ export function updateCatalogEffect(
     weapon: "weapons",
     artifact: "artifacts",
     talent: "talents",
+    constellation: "talents",
     skill: "skills",
   } as const;
   const name = field[entry.kind];
@@ -443,7 +458,7 @@ export function migrateEffectEvents(project: Project): Project {
       const s = p.skills.find(
         (s) => s.id === event.skillId && s.kind === "effect",
       );
-      if (s)
+      if (s && s.effects.some((e) => !e.realtime))
         return [
           {
             ...event,

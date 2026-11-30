@@ -148,6 +148,10 @@ export default function DamageDistribution({
             本次计算方案的角色与装备词条，加上勾选“局外生效”的全局效果；不包含时间轴增益。
           </p>
           <dl className="outside-panel-values">
+            <div>
+              <dt>技能等级（普攻-战技-大招）</dt>
+              <dd>{panels.find((x) => x.id === chosen.id)?.levels}</dd>
+            </div>
             {panels
               .find((c) => c.id === chosen.id)
               ?.rows.map((r) => (

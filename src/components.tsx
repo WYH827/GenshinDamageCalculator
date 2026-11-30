@@ -1,3 +1,6 @@
+import { SkillEffectTable } from "./SkillLevelFields";
+import { SKILL_GROUPS, LEVELS, levelEffectRow } from "./model";
+import EnableToggle from "./EnableToggle";
 import FormulaEditor from "./FormulaEditor";
 import ScheduleEditor from "./ScheduleEditor";
 import { boundedActiveFor } from "./schedule";
@@ -468,6 +471,7 @@ export function EffectEditor({
   value,
   onChange,
   characters,
+  byLevel = false,
   sourceLocked = false,
   environment = false,
   allowNoSource = false,
@@ -476,6 +480,7 @@ export function EffectEditor({
   value: Effect;
   onChange: (v: Effect) => void;
   characters: Character[];
+  byLevel?: boolean;
   sourceLocked?: boolean;
   allowGlobal?: boolean;
   environment?: boolean;
@@ -491,7 +496,7 @@ export function EffectEditor({
     );
   const global = isGlobalEffect(value, environment);
   const stacking = !global && isStackingEffect(value);
-  const skills = useContext(SkillOptionsContext);
+  const { skills, durationOptions } = useContext(SkillOptionsContext);
   const config = realtimeConfig(value);
   function update(patch: Partial<Effect>) {
     const next = { ...value, ...patch };
@@ -506,6 +511,7 @@ export function EffectEditor({
     <div className="effect-form">
       <Field label="效果分类">
         <select
+          disabled={value.fixedRankBonus}
           value={global ? "global" : "realtime"}
           onChange={(e) =>
             update({
@@ -524,6 +530,7 @@ export function EffectEditor({
           <label className="infinite-toggle">
             <input
               type="checkbox"
+              disabled={value.fixedRankBonus}
               checked={value.outsideActive ?? false}
               onChange={(e) => update({ outsideActive: e.target.checked })}
             />
@@ -642,33 +649,48 @@ export function EffectEditor({
         )}
       </div>
       <div className="form-grid two">
-        <Field label="生效对象">
-          <select
-            value={isEnemyEffect(value.type) ? "enemy" : value.target}
-            disabled={isEnemyEffect(value.type)}
-            onChange={(e) =>
-              update({ target: e.target.value as Effect["target"] })
-            }
-          >
-            {!environment && value.sourceId && (
-              <option value="self">自己</option>
-            )}
-            <option value="foreground">前台角色</option>
-            <option value="elements">按角色属性选择</option>
-            {isEnemyEffect(value.type) && (
-              <option value="enemy">敌方（无需选择角色）</option>
-            )}
-            <option value="team">全队</option>
-            <option value="custom">高级 · 自选队友</option>
-          </select>
-        </Field>
+        {value.type !== "改变效果默认持续时间" && (
+          <Field label="生效对象">
+            <select
+              value={isEnemyEffect(value.type) ? "enemy" : value.target}
+              disabled={isEnemyEffect(value.type) || value.fixedRankBonus}
+              onChange={(e) =>
+                update({ target: e.target.value as Effect["target"] })
+              }
+            >
+              {!environment && value.sourceId && (
+                <option value="self">自己</option>
+              )}
+              <option value="foreground">前台角色</option>
+              <option value="elements">按角色属性选择</option>
+              {isEnemyEffect(value.type) && (
+                <option value="enemy">敌方（无需选择角色）</option>
+              )}
+              <option value="team">全队</option>
+              <option value="custom">高级 · 自选队友</option>
+            </select>
+          </Field>
+        )}
         <Field label="效果类型">
           <select
+            disabled={value.fixedRankBonus}
             value={value.type === "星月额外提升" ? "基础值加成" : value.type}
             onChange={(e) => {
               const type = e.target.value as Effect["type"];
               update({
                 type,
+                ...(type === "改变技能等级"
+                  ? {
+                      category: "global" as const,
+                      global: true,
+                      outsideActive: true,
+                      levelGroups: value.levelGroups ?? ["战技" as const],
+                      unit: "flat" as const,
+                    }
+                  : {}),
+                ...(type === "改变效果默认持续时间"
+                  ? { unit: "flat" as const, target: "team" as const }
+                  : {}),
                 ...((PERCENT_EFFECTS as readonly string[]).includes(type)
                   ? { unit: "percent" as const }
                   : ["基础值加成", "星月额外提升"].includes(type) ||
@@ -704,6 +726,45 @@ export function EffectEditor({
           </select>
         </Field>
       </div>
+      {value.type === "改变技能等级" && (
+        <div className="target-selection">
+          {SKILL_GROUPS.map((g) => (
+            <label key={g}>
+              <input
+                type="checkbox"
+                checked={value.levelGroups?.includes(g) ?? false}
+                onChange={(e) =>
+                  update({
+                    levelGroups: e.target.checked
+                      ? [...(value.levelGroups ?? []), g]
+                      : (value.levelGroups ?? []).filter((x) => x !== g),
+                  })
+                }
+              />
+              {g}
+            </label>
+          ))}
+          {value.fixedRankBonus && <strong>所选技能等级 +3</strong>}
+        </div>
+      )}
+      {value.type === "改变效果默认持续时间" && (
+        <Field label="目标实时效果">
+          <select
+            aria-label="目标实时效果"
+            value={value.durationTarget ?? ""}
+            onChange={(e) => update({ durationTarget: e.target.value })}
+          >
+            <option value="">选择实时效果</option>
+            {durationOptions
+              .filter((r) => r.id !== value.id)
+              .map((r) => (
+                <option key={r.key} value={r.key}>
+                  {r.name} · {r.source}
+                </option>
+              ))}
+          </select>
+        </Field>
+      )}
       {effectTypeNote(value.type) && (
         <p className="effect-wording">
           {effectTypeName(value.type)}：{effectTypeNote(value.type)}
@@ -863,159 +924,202 @@ export function EffectEditor({
           </select>
         </Field>
       )}
-      <div className="form-grid two">
-        <Field label="数值方式">
-          <select
-            value={value.valueMode}
-            onChange={(e) =>
-              update({ valueMode: e.target.value as Effect["valueMode"] })
-            }
-          >
-            <option value="number">固定数值</option>
-            <option value="base">角色基础数值</option>
-            <option value="outside">角色局外数值</option>
-            <option value="live">角色实时数值</option>
-          </select>
-        </Field>
-        <Field label="数值单位">
-          <select
-            value={value.type === "擢升" ? "percent" : effectUnit(value)}
-            disabled={
-              value.type === "擢升" ||
-              isIndependentEffect(value.type) ||
-              usesDirectVariableValue(value)
-            }
-            onChange={(e) => update({ unit: e.target.value as Effect["unit"] })}
-          >
-            <option value="percent">百分比（%）</option>
-            <option value="flat">
-              {isIndependentEffect(value.type) ? "系数（×）" : "固定数值"}
-            </option>
-          </select>
-        </Field>
-      </div>
-      {value.valueMode === "number" ? (
-        <Field
-          label={stacking ? "每层效果数值" : "效果数值"}
-          hint={
-            isIndependentEffect(value.type)
-              ? "填写非负系数，1表示不变"
-              : "支持正数与负数"
-          }
-        >
-          <Num
-            min={isIndependentEffect(value.type) ? 0 : undefined}
-            value={value.value}
-            onChange={(v) => update({ value: v })}
-            unit={
-              isIndependentEffect(value.type)
-                ? "×"
-                : effectUnit(value) === "percent"
-                  ? "%"
-                  : "点"
-            }
-          />
-        </Field>
-      ) : (
+      {!value.fixedRankBonus && (
         <>
-          <div className="form-grid three">
-            <Field label="变量来源">
-              <CharacterSelect
-                characters={characters}
-                value={value.variableCharacterId}
-                onChange={(variableCharacterId) =>
-                  update({ variableCharacterId })
-                }
-              />
-            </Field>
-            <Field label="角色属性">
+          <div className="form-grid two">
+            <Field label="数值方式">
               <select
-                value={value.variableStat}
+                value={value.valueMode}
                 onChange={(e) =>
-                  update({
-                    variableStat: e.target.value as Effect["variableStat"],
-                  })
+                  update({ valueMode: e.target.value as Effect["valueMode"] })
                 }
               >
-                {VARIABLE_STATS.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
+                <option value="number">固定数值</option>
+                <option value="base">角色基础数值</option>
+                <option value="outside">角色局外数值</option>
+                <option value="live">角色实时数值</option>
               </select>
             </Field>
-            <Field label="系数" hint="支持负数">
-              <Num
-                disabled={value.advanced}
-                value={value.coefficient}
-                onChange={(coefficient) => update({ coefficient })}
-                unit="×"
-              />
+            <Field label="数值单位">
+              <select
+                value={value.type === "擢升" ? "percent" : effectUnit(value)}
+                disabled={
+                  value.type === "改变技能等级" ||
+                  value.type === "改变效果默认持续时间" ||
+                  value.type === "擢升" ||
+                  isIndependentEffect(value.type) ||
+                  usesDirectVariableValue(value)
+                }
+                onChange={(e) =>
+                  update({ unit: e.target.value as Effect["unit"] })
+                }
+              >
+                <option value="percent">百分比（%）</option>
+                <option value="flat">
+                  {isIndependentEffect(value.type) ? "系数（×）" : "固定数值"}
+                </option>
+              </select>
             </Field>
           </div>
-          <p className="formula-note">
-            {value.valueMode === "base"
-              ? "基础：仅角色自身数值与武器基础攻击力，不含武器副词条及任何圣遗物词条、效果。"
-              : value.valueMode === "outside"
-                ? "局外：包含角色、武器和圣遗物主副词条，以及勾选局外生效的全局效果，不包含时间轴效果。"
-                : "实时：在所选时间轴事件之前，读取角色当前数值与有效属性效果。"}
-          </p>
-          <label className="infinite-toggle">
-            <input
-              type="checkbox"
-              checked={value.advanced}
-              onChange={(e) =>
-                update({
-                  advanced: e.target.checked,
-                  formulas:
-                    e.target.checked && !value.formulas.length
-                      ? [
-                          {
-                            id: uid(),
-                            condition: "",
-                            formula: `x * ${value.coefficient}`,
-                          },
-                        ]
-                      : value.formulas,
-                })
-              }
-            />
-            高级公式
-          </label>
-          {value.advanced && usesDirectVariableValue(value) && (
-            <p className="formula-note">
-              公式结果直接作为{value.type}增加值，不按百分比转换。
-            </p>
-          )}
-          {value.advanced ? (
-            <FormulaEditor
-              value={value.formulas}
-              onChange={(formulas, formulaPreset) =>
-                update({
-                  formulas,
-                  ...(formulaPreset ? { formulaPreset } : {}),
-                })
-              }
-              preset={value.formulaPreset}
-              onPresetChange={(formulaPreset) => update({ formulaPreset })}
-              effectLabel={`${value.type}${effectUnit(value) === "percent" ? "（%）" : "（点）"}`}
-            />
+          {value.valueMode === "number" ? (
+            byLevel ? null : (
+              <Field
+                label={stacking ? "每层效果数值" : "效果数值"}
+                hint={
+                  isIndependentEffect(value.type)
+                    ? "填写非负系数，1表示不变"
+                    : "支持正数与负数"
+                }
+              >
+                <Num
+                  min={isIndependentEffect(value.type) ? 0 : undefined}
+                  value={value.value}
+                  onChange={(v) => update({ value: v })}
+                  unit={
+                    isIndependentEffect(value.type)
+                      ? "×"
+                      : effectUnit(value) === "percent"
+                        ? "%"
+                        : "点"
+                  }
+                />
+              </Field>
+            )
           ) : (
-            <p className="formula-note">
-              效果数值 = x × 系数
-              {usesDirectVariableValue(value)
-                ? `，结果直接作为${value.type}增加值（结果20表示增加20点），不再按百分比乘基础属性。`
-                : effectUnit(value) === "percent"
-                  ? "，结果按百分比使用（结果20表示20%）。"
-                  : isIndependentEffect(value.type)
-                    ? value.type === "独立乘区Pro"
-                      ? "，结果直接作为最终乘数（结果1.2表示最终伤害×1.2）。"
-                      : "，结果直接作为技能基础伤害乘数（结果1.2表示基础伤害×1.2，再加入附加伤害）。"
-                    : "，结果直接作为数值使用。"}
-            </p>
+            <>
+              <div className="form-grid three">
+                <Field label="变量来源">
+                  <CharacterSelect
+                    characters={characters}
+                    value={value.variableCharacterId}
+                    onChange={(variableCharacterId) =>
+                      update({ variableCharacterId })
+                    }
+                  />
+                </Field>
+                <Field label="角色属性">
+                  <select
+                    value={value.variableStat}
+                    onChange={(e) =>
+                      update({
+                        variableStat: e.target.value as Effect["variableStat"],
+                      })
+                    }
+                  >
+                    {VARIABLE_STATS.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </Field>
+                {!byLevel && (
+                  <Field label="系数" hint="支持负数">
+                    <Num
+                      disabled={value.advanced}
+                      value={value.coefficient}
+                      onChange={(coefficient) => update({ coefficient })}
+                      unit="×"
+                    />
+                  </Field>
+                )}
+              </div>
+              <p className="formula-note">
+                {value.valueMode === "base"
+                  ? "基础：仅角色自身数值与武器基础攻击力，不含武器副词条及任何圣遗物词条、效果。"
+                  : value.valueMode === "outside"
+                    ? "局外：包含角色、武器和圣遗物主副词条，以及勾选局外生效的全局效果，不包含时间轴效果。"
+                    : "实时：在所选时间轴事件之前，读取角色当前数值与有效属性效果。"}
+              </p>
+              <label className="infinite-toggle">
+                <input
+                  type="checkbox"
+                  checked={value.advanced}
+                  onChange={(e) =>
+                    update({
+                      advanced: e.target.checked,
+                      ...(byLevel && e.target.checked
+                        ? {
+                            levelValues: LEVELS.map((n) => {
+                              const row = levelEffectRow(value, n);
+                              return {
+                                ...row,
+                                formulas: row.formulas.length
+                                  ? row.formulas
+                                  : [
+                                      {
+                                        id: uid(),
+                                        condition: "",
+                                        formula: "x * " + row.coefficient,
+                                      },
+                                    ],
+                              };
+                            }),
+                          }
+                        : {}),
+                      formulas:
+                        e.target.checked && !value.formulas.length
+                          ? [
+                              {
+                                id: uid(),
+                                condition: "",
+                                formula: `x * ${value.coefficient}`,
+                              },
+                            ]
+                          : value.formulas,
+                    })
+                  }
+                />
+                高级公式
+              </label>
+              {value.advanced && usesDirectVariableValue(value) && (
+                <p className="formula-note">
+                  公式结果直接作为{value.type}增加值，不按百分比转换。
+                </p>
+              )}
+              {value.advanced ? (
+                byLevel ? null : (
+                  <FormulaEditor
+                    value={value.formulas}
+                    onChange={(formulas, formulaPreset) =>
+                      update({
+                        formulas,
+                        ...(formulaPreset ? { formulaPreset } : {}),
+                      })
+                    }
+                    preset={value.formulaPreset}
+                    onPresetChange={(formulaPreset) =>
+                      update({ formulaPreset })
+                    }
+                    effectLabel={`${value.type}${effectUnit(value) === "percent" ? "（%）" : "（点）"}`}
+                  />
+                )
+              ) : (
+                <p className="formula-note">
+                  效果数值 = x × 系数
+                  {usesDirectVariableValue(value)
+                    ? `，结果直接作为${value.type}增加值（结果20表示增加20点），不再按百分比乘基础属性。`
+                    : effectUnit(value) === "percent"
+                      ? "，结果按百分比使用（结果20表示20%）。"
+                      : isIndependentEffect(value.type)
+                        ? value.type === "独立乘区Pro"
+                          ? "，结果直接作为最终乘数（结果1.2表示最终伤害×1.2）。"
+                          : "，结果直接作为技能基础伤害乘数（结果1.2表示基础伤害×1.2，再加入附加伤害）。"
+                        : "，结果直接作为数值使用。"}
+                </p>
+              )}
+            </>
+          )}
+          {byLevel && (
+            <SkillEffectTable
+              effect={value}
+              global={global}
+              onChange={(levelValues) => update({ levelValues })}
+            />
           )}
         </>
       )}
       {!global && (
         <TimingPresetEditor
+          hideDuration={byLevel}
           value={config}
           onChange={(realtime) => update({ realtime })}
         />
@@ -1038,6 +1142,8 @@ export function EffectsList({
   sourceType = "技能",
   ownerName = "",
   ownerSkillId,
+  parentOff = false,
+  locked = false,
 }: {
   value: Effect[];
   onChange: (v: Effect[]) => void;
@@ -1048,6 +1154,8 @@ export function EffectsList({
   sourceType?: string;
   ownerName?: string;
   ownerSkillId?: string;
+  parentOff?: boolean;
+  locked?: boolean;
 }) {
   const generatedName = defaultEffectName(
     characters,
@@ -1069,6 +1177,7 @@ export function EffectsList({
               namedEffect(
                 {
                   ...effect(sourceId),
+                  enabled: !parentOff,
                   realtime: realtimeConfig(effect(sourceId)),
                   boundSkillIds: ownerSkillId ? [ownerSkillId] : [],
                 },
@@ -1091,20 +1200,58 @@ export function EffectsList({
             </>
           }
           actions={
-            <button
-              className="icon-btn danger"
-              aria-label="删除效果"
-              onClick={(ev) => {
-                ev.preventDefault();
-                ev.stopPropagation();
-                onChange(value.filter((x) => x.id !== e.id));
-              }}
-            >
-              <Trash2 size={14} />
-            </button>
+            <>
+              <EnableToggle
+                enabled={
+                  !locked &&
+                  e.enabled !== false &&
+                  (!parentOff || !!e.whileParentOff)
+                }
+                label={"效果 " + (e.name || generatedName)}
+                onChange={(enabled) => {
+                  if (locked) {
+                    window.alert("当前命座尚未解锁");
+                    return;
+                  }
+                  if (
+                    enabled &&
+                    parentOff &&
+                    !window.confirm(
+                      "当前命座/天赋已关闭，是否打开其中的该效果？",
+                    )
+                  )
+                    return;
+                  onChange(
+                    value.map((x) =>
+                      x.id === e.id
+                        ? {
+                            ...x,
+                            enabled,
+                            whileParentOff: enabled && parentOff,
+                          }
+                        : x,
+                    ),
+                  );
+                }}
+              />
+              {!e.fixedRankBonus && (
+                <button
+                  className="icon-btn danger"
+                  aria-label="删除效果"
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    onChange(value.filter((x) => x.id !== e.id));
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </>
           }
         >
           <EffectEditor
+            byLevel={!!ownerSkillId}
             allowGlobal={allowGlobal}
             sourceLocked
             defaultName={generatedName}
@@ -1150,21 +1297,25 @@ export function EffectFold({
   );
 }
 export function effectSummary(e: Effect) {
-  const value =
-    e.valueMode === "number"
+  const value = e.levelValues
+    ? "按技能等级"
+    : e.valueMode === "number"
       ? `${e.value > 0 && !isIndependentEffect(e.type) ? "+" : ""}${fmt(e.value)}${effectUnit(e) === "percent" ? "%" : ""}`
       : `${VALUE_MODES[e.valueMode]} · ${e.variableStat} ${e.advanced ? `条件公式(${e.formulas.length}条)` : `× ${fmt(e.coefficient)}`}${effectUnit(e) === "percent" ? "%" : ""}`;
-  const target = isEnemyEffect(e.type)
-    ? "敌方"
-    : e.target === "team"
-      ? "全队"
-      : e.target === "self"
-        ? "自己"
-        : e.target === "foreground"
-          ? "前台角色"
-          : e.target === "elements"
-            ? `${e.targetElements.join("/")}角色`
-            : `${e.targetIds.length} 个角色`;
+  const target =
+    e.type === "改变效果默认持续时间"
+      ? "目标实时效果"
+      : isEnemyEffect(e.type)
+        ? "敌方"
+        : e.target === "team"
+          ? "全队"
+          : e.target === "self"
+            ? "自己"
+            : e.target === "foreground"
+              ? "前台角色"
+              : e.target === "elements"
+                ? `${e.targetElements.join("/")}角色`
+                : `${e.targetIds.length} 个角色`;
   return `${target} · ${!isGlobalEffect(e) && isStackingEffect(e) ? "每层 " : ""}${effectTypeName(e.type)} ${isIndependentEffect(e.type) ? "× " : ""}${value}${isGlobalEffect(e) && e.outsideActive ? " · 局外生效" : ""}`;
 }
 
@@ -1176,7 +1327,9 @@ export function effectDurationSummary(e: Effect) {
 export function TimingPresetEditor({
   value: c,
   onChange,
+  hideDuration = false,
 }: {
+  hideDuration?: boolean;
   value: RealtimeConfig;
   onChange: (v: RealtimeConfig) => void;
 }) {
@@ -1184,7 +1337,9 @@ export function TimingPresetEditor({
     const next = { ...c, ...v };
     onChange({
       ...next,
-      activeFor: boundedActiveFor(next.kind, next.duration, next.activeFor),
+      activeFor: hideDuration
+        ? next.activeFor
+        : boundedActiveFor(next.kind, next.duration, next.activeFor),
     });
   };
   const integer = (v: number) =>
@@ -1216,23 +1371,25 @@ export function TimingPresetEditor({
             </Field>
           </>
         )}
-        <Field
-          label={
-            c.kind.startsWith("independent")
-              ? "默认每层持续时间"
-              : c.kind.startsWith("shared")
-                ? "默认共用持续时间"
-                : "默认持续时间"
-          }
-        >
-          <Num
-            value={c.duration ?? 0}
-            disabled={c.duration === null}
-            min={0}
-            unit="s"
-            onChange={(duration) => patch({ duration })}
-          />
-        </Field>
+        {!hideDuration && (
+          <Field
+            label={
+              c.kind.startsWith("independent")
+                ? "默认每层持续时间"
+                : c.kind.startsWith("shared")
+                  ? "默认共用持续时间"
+                  : "默认持续时间"
+            }
+          >
+            <Num
+              value={c.duration ?? 0}
+              disabled={c.duration === null}
+              min={0}
+              unit="s"
+              onChange={(duration) => patch({ duration })}
+            />
+          </Field>
+        )}
         {periodic && (
           <>
             <Field label="默认变化间隔">
@@ -1261,14 +1418,18 @@ export function TimingPresetEditor({
         )}
       </div>
       <div className="button-group">
-        <label className="infinite-toggle">
-          <input
-            type="checkbox"
-            checked={c.duration === null}
-            onChange={(e) => patch({ duration: e.target.checked ? null : 10 })}
-          />
-          默认永久
-        </label>
+        {!hideDuration && (
+          <label className="infinite-toggle">
+            <input
+              type="checkbox"
+              checked={c.duration === null}
+              onChange={(e) =>
+                patch({ duration: e.target.checked ? null : 10 })
+              }
+            />
+            默认永久
+          </label>
+        )}
         {stacking && (
           <label className="infinite-toggle">
             <input
@@ -1283,7 +1444,11 @@ export function TimingPresetEditor({
       {periodic && (
         <ScheduleEditor
           preset
-          maxDuration={c.kind === "sharedPeriodic" ? c.duration : undefined}
+          maxDuration={
+            !hideDuration && c.kind === "sharedPeriodic"
+              ? c.duration
+              : undefined
+          }
           duration={c.activeFor ?? null}
           interval={c.interval}
           onChange={(activeFor) => patch({ activeFor })}

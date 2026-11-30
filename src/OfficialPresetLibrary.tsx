@@ -136,6 +136,16 @@ export default function OfficialPresetLibrary({
                 {preview.preset.data.constellation}命
               </p>
               <p>
+                {preview.preset.skills && (
+                  <>
+                    {preview.preset.skills.length} 个技能 ·{" "}
+                    {preview.preset.talents?.filter((t) => !t.rank).length ?? 0}{" "}
+                    项天赋 ·{" "}
+                    {preview.preset.talents?.filter((t) => t.rank).length ?? 0}{" "}
+                    项命座配置
+                    <br />
+                  </>
+                )}
                 基础生命 {preview.preset.data.hp} · 攻击{" "}
                 {preview.preset.data.atk} · 防御 {preview.preset.data.def}
               </p>

@@ -92,9 +92,9 @@ test("outside toggle syncs from source to library, survives reload, and appears 
   );
   await nav(page, "圣遗物");
   await expect(page.locator(".effect-form")).toBeHidden();
-  await nav(page, "天赋/命座");
+  await nav(page, "天赋");
   await page
-    .getByRole("button", { name: "编辑天赋/命座 天赋测试", exact: true })
+    .getByRole("button", { name: "编辑天赋 天赋测试", exact: true })
     .click();
   await expect(page.locator(".effect-form")).toBeHidden();
   await nav(page, "环境/元素共鸣");
@@ -128,7 +128,10 @@ test("non-damaging skills survive export/import and count toward DPS duration", 
   p.timeline = [{ id: "hit", kind: "skill", time: 10, skillId: hit.id }];
   await importProject(page, p);
   await nav(page, "技能");
-  await page.getByRole("button", { name: "添加技能", exact: true }).click();
+  await page
+    .getByRole("button", { name: "添加技能", exact: true })
+    .first()
+    .click();
   await page.getByLabel("技能名称", { exact: true }).fill("等待动画");
   await page.getByRole("button", { name: "不造成伤害", exact: true }).click();
   await expect(page.getByLabel("技能倍率", { exact: false })).toHaveCount(0);

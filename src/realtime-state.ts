@@ -1,5 +1,8 @@
+import { availableTimeline } from "./model";
 import {
   sortedTimeline,
+  levelEffectRow,
+  skillGroup,
   endTime,
   type EffectTiming,
   type Project,
@@ -11,7 +14,8 @@ import {
   skillBoundEffects,
   type CatalogEffect,
 } from "./effect-catalog";
-import type { ActiveEffect } from "./effect-state";
+import { globalEffects, type ActiveEffect } from "./effect-state";
+import { resolvePanelsFromEffects } from "./panels";
 import type { StackBatch } from "./stack-state";
 
 type State = {
@@ -104,7 +108,7 @@ export function realtimeTimeline(
     trace?: boolean;
   } = {},
 ) {
-  const ordered = sortedTimeline(p.timeline);
+  const ordered = sortedTimeline(availableTimeline(p));
   const index =
     options.eventId === undefined
       ? ordered.length
@@ -112,11 +116,17 @@ export function realtimeTimeline(
   const now =
     index < 0 ? 0 : index === ordered.length ? endTime(p) : ordered[index].time;
   const entries = effectCatalog(p).filter(
-    (e) => e.effect.enabled !== false && !e.automatic && !!e.effect.realtime,
+    (e) =>
+      !e.gated &&
+      e.effect.enabled !== false &&
+      !e.automatic &&
+      !!e.effect.realtime,
   );
+  const presetDurations = new Map<string, Map<string, number | null>>();
   if (!entries.length)
     return {
       active: [] as ActiveEffect[],
+      presetDurations,
       statuses: new Map<string, Record<string, EffectStatus>>(),
       changes: [] as PeriodicChange[],
       truncated: false,
@@ -366,12 +376,59 @@ export function realtimeTimeline(
         s.next = undefined;
     }
   };
+  const activeNow = (): ActiveEffect[] =>
+    [...states.values()]
+      .filter((s) => total(s) > 0)
+      .map((s) => ({
+        key: s.entry.key,
+        effect: { ...s.entry.effect, duration: s.timing.duration },
+        start: s.start,
+        source: s.entry.source,
+        stacks:
+          s.entry.effect.realtime!.kind === "fixed" ? undefined : total(s),
+        stackBatches: s.batches,
+        nextStackChange: s.next,
+      }));
+  const globals = globalEffects(p);
+  const hasDurationModifiers = [...globals, ...entries].some(
+    (row) => row.effect.type === "改变效果默认持续时间",
+  );
+  function timingEffect(entry: CatalogEffect, eventId: string) {
+    const e = entry.effect;
+    if (!e.realtime || (!e.levelValues && !hasDurationModifiers)) return e;
+    const active = [...globals, ...activeNow()];
+    const resolver = resolvePanelsFromEffects(p, eventId, active);
+    const owner =
+      entry.kind === "skill" && p.skills.find((s) => s.id === entry.ownerId);
+    let duration = e.realtime.duration;
+    if (owner && e.levelValues)
+      duration = levelEffectRow(
+        e,
+        resolver.level(owner.characterId, skillGroup(owner), "live"),
+      ).duration;
+    if (duration !== null) {
+      for (const row of active) {
+        if (
+          row.effect.type === "改变效果默认持续时间" &&
+          row.effect.durationTarget === entry.key
+        )
+          duration += resolver.evaluate(row.effect, "live") * (row.stacks ?? 1);
+      }
+      duration = Math.max(0, duration);
+    }
+    if (options.collect || options.eventId === eventId) {
+      const values = presetDurations.get(eventId) ?? new Map();
+      values.set(entry.key, duration);
+      presetDurations.set(eventId, values);
+    }
+    return { ...e, realtime: { ...e.realtime, duration } };
+  }
   for (const entry of entries) {
     const c = entry.effect.realtime!;
     if (c.kind !== "fixed" && c.initial > 0)
       apply(
         entry,
-        { ...eventTiming(entry.effect), count: c.initial },
+        { ...eventTiming(timingEffect(entry, "")), count: c.initial },
         0,
         "initial",
         true,
@@ -383,7 +440,13 @@ export function realtimeTimeline(
       if (entry)
         apply(
           entry,
-          eventTiming(entry.effect, event.timing, event.usePreset !== false),
+          eventTiming(
+            event.usePreset === false
+              ? entry.effect
+              : timingEffect(entry, event.id),
+            event.timing,
+            event.usePreset !== false,
+          ),
           event.time,
           event.id,
         );
@@ -404,7 +467,11 @@ export function realtimeTimeline(
           (own ? event.effectUsePresets?.[entry.effect.id] : undefined);
         apply(
           entry,
-          eventTiming(entry.effect, t, preset !== false),
+          eventTiming(
+            preset === false ? entry.effect : timingEffect(entry, event.id),
+            t,
+            preset !== false,
+          ),
           event.time,
           event.id,
           false,
@@ -417,21 +484,17 @@ export function realtimeTimeline(
     const event = ordered[i];
     advance(event.time);
     statuses.set(event.id, snapshot(event.time));
-    if (i === index && (options.before || event.kind !== "skill")) break;
+    if (i === index && (options.before || event.kind !== "skill")) {
+      if (event.kind === "effectTrigger") {
+        const entry = definitions.get(event.effectKey);
+        if (entry) timingEffect(entry, event.id);
+      }
+      break;
+    }
     triggerEvent(event);
   }
   advance(now);
-  const active: ActiveEffect[] = [...states.values()]
-    .filter((s) => total(s) > 0)
-    .map((s) => ({
-      key: s.entry.key,
-      effect: { ...s.entry.effect, duration: s.timing.duration },
-      start: s.start,
-      source: s.entry.source,
-      stacks: s.entry.effect.realtime!.kind === "fixed" ? undefined : total(s),
-      stackBatches: s.batches,
-      nextStackChange: s.next,
-    }));
+  const active = activeNow();
   // Show known expiries beyond the last action without extending DPS duration.
   // An ongoing independent timer may refresh its layers; don't predict those expiries.
   if (options.collect && options.eventId === undefined) {
@@ -459,6 +522,7 @@ export function realtimeTimeline(
   }
   return {
     active,
+    presetDurations,
     statuses,
     changes: changes.sort((a, b) => a.time - b.time),
     truncated,

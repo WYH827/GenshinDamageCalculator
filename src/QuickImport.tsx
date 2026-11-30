@@ -503,6 +503,7 @@ export default function QuickImport({
                   characterName: "角色名称",
                   characterLevel: "角色等级",
                   skillLevels: "技能等级",
+                  abilityIcons: "技能及命座图标",
                   characterConstellation: "角色命座",
                   characterBase: "角色基础三维",
                   characterAvatar: "角色头像",
@@ -626,6 +627,12 @@ export default function QuickImport({
                           : `${source.level}级`,
                         source.level === undefined ||
                           !CHARACTER_LEVELS.includes(source.level),
+                      )}
+                      {option(
+                        "abilityIcons",
+                        "导入技能及命座图标",
+                        "普攻、战技、大招与六个命座",
+                        !source.abilityIconKey,
                       )}
                       {option(
                         "skillLevels",

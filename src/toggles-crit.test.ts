@@ -163,9 +163,9 @@ it("skill effect defaults remove only the leading owner name", () => {
   const p = fixture(),
     id = p.characters[0].id;
   expect(defaultEffectName(p.characters, id, "技能", "芙宁娜Q")).toBe(
-    "芙宁娜技能Q",
+    "芙宁娜-技能-Q",
   );
   expect(defaultEffectName(p.characters, id, "技能", "Q芙宁娜")).toBe(
-    "芙宁娜技能Q芙宁娜",
+    "芙宁娜-技能-Q芙宁娜",
   );
 });

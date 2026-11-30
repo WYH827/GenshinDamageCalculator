@@ -104,8 +104,8 @@ it("automatic names distinguish equal effects and follow the team while custom n
   w.effects = [effect(c.id), effect(c.id)];
   const names = syncEffectNames(p).weapons[0].effects.map((e) => e.name);
   expect(names).toEqual([
-    "芙宁娜武器试验剑 · 全队 攻击力",
-    "芙宁娜武器试验剑 · 全队 攻击力 2",
+    "芙宁娜-武器-试验剑 · 全队 攻击力",
+    "芙宁娜-武器-试验剑 · 全队 攻击力 2",
   ]);
   const named = syncProjectName(p);
   expect(named.name).toBe("芙宁娜队");

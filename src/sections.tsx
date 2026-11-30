@@ -1,4 +1,7 @@
-import { uniqueName } from "./effect-names";
+import { iconKeyByName } from "./ability-icons";
+import AbilityIcon from "./AbilityIcon";
+import { DamageActions, PasteDamage } from "./DamageClipboard";
+import { defaultSkillName } from "./effect-names";
 import EquipmentVisual from "./EquipmentVisual";
 import CharacterVisual, { ElementIcon } from "./CharacterVisual";
 import portraits from "./data/portraits.json";
@@ -229,7 +232,14 @@ export function Characters({
               <input
                 value={c.name}
                 placeholder="输入角色名称"
-                onChange={(e) => patch({ name: e.target.value })}
+                onChange={(e) =>
+                  patch({
+                    name: e.target.value,
+                    abilityIconKey:
+                      iconKeyByName(e.target.value, c.element) ??
+                      c.abilityIconKey,
+                  })
+                }
               />
             </Field>
             <Field label="角色简写" hint="单字">
@@ -253,6 +263,8 @@ export function Characters({
                 onChange={(e) =>
                   patch({
                     element: e.target.value as Character["element"],
+                    abilityIconKey:
+                      iconKeyByName(c.name, e.target.value) ?? c.abilityIconKey,
                     elementNeedsReview: false,
                   })
                 }
@@ -797,7 +809,14 @@ export function SkillForm({
   characters: Character[];
 }) {
   function patch(patch: Partial<Skill>) {
-    onChange({ ...value, ...patch });
+    const next = { ...value, ...patch };
+    if (
+      next.nameMode === "auto" &&
+      !patch.name &&
+      (patch.kind || patch.group || patch.damage)
+    )
+      next.name = defaultSkillName(characters, next, []);
+    onChange(next);
   }
   return (
     <div className="skill-form">
@@ -806,7 +825,9 @@ export function SkillForm({
           <input
             value={value.name}
             placeholder="例如：木偶E"
-            onChange={(e) => patch({ name: e.target.value })}
+            onChange={(e) =>
+              patch({ name: e.target.value, nameMode: "custom" })
+            }
           />
         </Field>
         {(!value.requiredRank || value.multipliers) && (
@@ -951,13 +972,19 @@ export function SkillForm({
         <>
           <EffectsList
             location={{ kind: "skill", ownerId: value.id }}
-            sourceType="技能"
+            sourceType={value.requiredRank ? "命座" : skillGroup(value)}
             ownerSkillId={value.id}
             ownerName={value.name}
             value={value.effects}
             onChange={(effects) => patch({ effects })}
             characters={characters}
             sourceId={value.characterId}
+            sourceIcon={
+              <AbilityIcon
+                character={characters.find((c) => c.id === value.characterId)}
+                skill={value}
+              />
+            }
           />
           {value.kind === "empty" && (
             <p className="input-note">
@@ -993,16 +1020,15 @@ export function Skills({
   function add(group: SkillGroup) {
     if (!draft) {
       const s = skill(current.id);
-      setDraft({
+      const next = {
         ...s,
         group,
-        damage: { ...s.damage, attack: group },
-        name: uniqueName(
-          charName(current, p.characters.indexOf(current)) + group,
-          p.skills
-            .filter((s) => s.characterId === current.id)
-            .map((s) => s.name),
-        ),
+        damage: { ...s.damage, attack: group, element: current.element },
+        nameMode: "auto" as const,
+      };
+      setDraft({
+        ...next,
+        name: defaultSkillName(p.characters, next, p.skills),
       });
       setTimeout(
         () =>
@@ -1108,8 +1134,12 @@ export function Skills({
         return (
           <div className="skill-group" key={g}>
             <div className="group-header">
-              <h3>{g}</h3>
+              <h3 className="ability-heading">
+                <AbilityIcon character={current} group={g} />
+                {g}
+              </h3>
               <span>{items.length} 个技能</span>
+              <PasteDamage dest={{ characterId: current.id, group: g }} />
               <button
                 className="btn small-btn"
                 disabled={!!draft}
@@ -1122,15 +1152,7 @@ export function Skills({
             {items.map((s, i) => (
               <div className="panel skill-card" key={s.id}>
                 <div className="skill-card-header">
-                  <span className={`skill-kind-icon skill-kind-${s.kind}`}>
-                    {s.kind === "empty" ? (
-                      <MessageSquare size={18} />
-                    ) : s.kind === "effect" ? (
-                      <Sparkles size={18} />
-                    ) : (
-                      <Swords size={18} />
-                    )}
-                  </span>
+                  <AbilityIcon character={current} skill={s} />
                   <button
                     className="skill-label"
                     onClick={() => setEditing(editing === s.id ? null : s.id)}
@@ -1169,6 +1191,7 @@ export function Skills({
                     >
                       <ArrowDown size={15} />
                     </button>
+                    <DamageActions skill={s} />
                     <button
                       className="icon-btn danger"
                       aria-label={`删除技能 ${s.name || "未命名技能"}`}

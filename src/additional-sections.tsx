@@ -1,3 +1,5 @@
+import AbilityIcon from "./AbilityIcon";
+import { DamageActions, PasteDamage } from "./DamageClipboard";
 import { useMemo, useState } from "react";
 import {
   Plus,
@@ -8,7 +10,7 @@ import {
   Sparkles,
   Check,
 } from "lucide-react";
-import { uniqueName } from "./effect-names";
+import { defaultSkillName, uniqueName } from "./effect-names";
 import EnableToggle from "./EnableToggle";
 import {
   SkillForm,
@@ -333,7 +335,10 @@ export function Constellations({
             key={c.id + rank}
           >
             <div className="subheading">
-              <h3>{rank}命</h3>
+              <h3 className="ability-heading">
+                <AbilityIcon character={c} rank={rank} />
+                {rank}命
+              </h3>
               <span>
                 {unlocked ? "已解锁" : "未解锁"}
                 {t.enabled === false && " · 已关闭"}
@@ -350,6 +355,7 @@ export function Constellations({
                 ownerId: t.id,
                 seed: saved ? undefined : t,
               }}
+              sourceIcon={<AbilityIcon character={c} rank={rank} />}
               sourceType="命座"
               ownerName={t.name}
               title="命座效果"
@@ -362,17 +368,18 @@ export function Constellations({
             />
             <div className="subheading">
               <h4>命座伤害事件</h4>
+              <PasteDamage dest={{ characterId: c.id, group: "战技", rank }} />
               <button
                 className="text-btn"
                 onClick={() => {
+                  const base = skill(c.id);
                   const s = {
-                    ...skill(c.id),
+                    ...base,
                     requiredRank: rank,
-                    name: uniqueName(
-                      charName(c, p.characters.indexOf(c)) + rank + "命伤害",
-                      p.skills.map((s) => s.name),
-                    ),
+                    nameMode: "auto" as const,
+                    damage: { ...base.damage, element: c.element },
                   };
+                  s.name = defaultSkillName(p.characters, s, p.skills);
                   update((p) => ({ ...p, skills: [...p.skills, s] }));
                   setOpenSkill(s.id);
                 }}
@@ -392,9 +399,11 @@ export function Constellations({
                         setOpenSkill(openSkill === s.id ? null : s.id)
                       }
                     >
+                      <AbilityIcon character={c} skill={s} />
                       {s.name || "命座伤害"} · {s.damage.element} ·{" "}
                       {s.damage.attack}
                     </button>
+                    <DamageActions skill={s} />
                     <button
                       className="icon-btn danger"
                       aria-label={"删除技能 " + s.name}

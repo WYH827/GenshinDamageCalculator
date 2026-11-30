@@ -66,6 +66,12 @@ test("per-event amplification locks elements, excludes astral hits, computes and
     .nth(0)
     .getByRole("button", { name: "复制事件 技能0", exact: true })
     .click();
+  await page.getByRole("button", { name: "粘贴伤害事件", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByLabel("粘贴到第几秒", { exact: true })
+    .fill("0");
+  await page.getByRole("button", { name: "确认粘贴", exact: true }).click();
   await expect(page.getByLabel("是增幅反应伤害", { exact: true })).toHaveCount(
     4,
   );

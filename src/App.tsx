@@ -11,6 +11,12 @@ import {
   removeGlobalTriggers,
   isGlobalEffect,
 } from "./effect-catalog";
+import { DamageClipboard } from "./DamageClipboard";
+import {
+  pasteDamageDefinition,
+  pasteDamageEvent,
+  type DamageClipboardItem,
+} from "./damage-transfer";
 import EnableToggle from "./EnableToggle";
 import {
   EffectClipboard,
@@ -174,6 +180,9 @@ export default function App() {
     [initialLibrary] = useState(initialPresets);
   const [project, setProject] = useState(initial.project);
   const calculation = useCalculation(project);
+  const [damageItem, setDamageItem] = useState<DamageClipboardItem | null>(
+    null,
+  );
   const [staged, setStaged] = useState<StagedEffect | null>(null);
   const [tab, setTab] = useState<Tab>("characters");
   const [presets, setPresets] = useState(initialLibrary.data);
@@ -216,6 +225,7 @@ export default function App() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       calculation.clear();
       setProject(next);
+      setDamageItem(null);
       setStaged(null);
       setDraft(null);
       setEffectDialog(null);
@@ -744,6 +754,7 @@ export default function App() {
                         detail: `「${next.name || "未命名方案"}」包含 ${next.characters.filter((c) => c.name).length} 位已配置角色、${next.skills.length} 个技能与 ${next.timeline.length} 个时间轴事件。导入将替换当前方案，请先导出需要保留的内容。`,
                         action: () => {
                           setProject(next);
+                          setDamageItem(null);
                           setStaged(null);
                           setDraft(null);
                           setRecovering(false);
@@ -995,6 +1006,7 @@ export default function App() {
                     detail: `「${next.name}」将替换当前整份方案，包含队伍与时间轴。请先导出要保留的方案。`,
                     action: () => {
                       setProject(next);
+                      setDamageItem(null);
                       setStaged(null);
                       setDraft(null);
                       setRecovering(false);
@@ -1284,7 +1296,43 @@ export default function App() {
         },
       }}
     >
-      {shell}
+      <DamageClipboard.Provider
+        value={{
+          item: damageItem,
+          stage: (item) => {
+            setDamageItem(structuredClone(item));
+            setToast(
+              (item.mode === "cut" ? "已剪切，粘贴后移动" : "已复制") +
+                (item.kind === "definition" ? "伤害定义" : "时间轴事件"),
+            );
+          },
+          pasteDefinition: (dest) => {
+            if (damageItem?.kind !== "definition") return;
+            try {
+              const next = pasteDamageDefinition(project, damageItem, dest);
+              update(() => next);
+              if (damageItem.mode === "cut") setDamageItem(null);
+              setToast("已粘贴伤害事件");
+            } catch (e) {
+              setToast((e as Error).message);
+            }
+          },
+          pasteEvent: (time) => {
+            if (damageItem?.kind !== "event") return false;
+            try {
+              const next = pasteDamageEvent(project, damageItem, time);
+              update(() => next);
+              if (damageItem.mode === "cut") setDamageItem(null);
+              return true;
+            } catch (e) {
+              setToast((e as Error).message);
+              return false;
+            }
+          },
+        }}
+      >
+        {shell}
+      </DamageClipboard.Provider>
     </EffectClipboard.Provider>
   );
 }

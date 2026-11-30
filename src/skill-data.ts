@@ -12,7 +12,8 @@ import {
   type SkillGroup,
 } from "./model";
 import { realtimeConfig } from "./effect-catalog";
-import { uniqueName } from "./effect-names";
+import { defaultSkillName } from "./effect-names";
+import { databaseSkillIcon } from "./ability-icons";
 
 export const SKILL_DATABASE = [...catalog].sort((a, b) =>
   a.name.localeCompare(b.name, "zh-CN"),
@@ -29,6 +30,8 @@ export type SkillParameter = {
   id: string;
   group: SkillGroup;
   talent: string;
+  sourceKey?: string;
+  iconName?: string;
   label: string;
   pattern: string;
   values: number[];
@@ -36,11 +39,19 @@ export type SkillParameter = {
   seconds: boolean;
   constant: boolean;
 };
-export function skillParameters(raw: unknown): SkillParameter[] {
+export function isImportableParameter(name: string) {
+  return !/冷却|(?:恢复|返还|消耗)(?:元素)?能量|(?:元素)?能量(?:恢复|消耗)|元素能量$/.test(
+    name,
+  );
+}
+export function skillParameters(
+  raw: unknown,
+  sourceKey?: string,
+): SkillParameter[] {
   return blocks.parse(raw).flatMap((block) =>
     block.labels.flatMap((label, index) => {
       const [name, formula] = label.split("|");
-      if (!formula) return [];
+      if (!formula || !isImportableParameter(name)) return [];
       const placeholder = /\{(param\d+):([A-Z0-9]+)\}/g;
       const fields = [...formula.matchAll(placeholder)];
       let position = 0;
@@ -70,6 +81,10 @@ export function skillParameters(raw: unknown): SkillParameter[] {
           id: block.slot + "-" + index + "-" + part,
           group,
           talent: block.name,
+          sourceKey,
+          iconName: sourceKey
+            ? databaseSkillIcon(sourceKey, block.slot)
+            : undefined,
           label: name + (fields.length > 1 ? " · 分项 " + (part + 1) : ""),
           pattern,
           unit: percent ? "percent" : "flat",
@@ -93,7 +108,7 @@ export async function readSkillData(key: string, signal: AbortSignal) {
     { signal },
   );
   if (!r.ok) throw Error("读取技能资料失败，请重试");
-  return skillParameters(await r.json());
+  return skillParameters(await r.json(), key);
 }
 export type SkillMapping = {
   rowId: string;
@@ -150,18 +165,25 @@ export function importSkillParameters(
       idx < 0
         ? {
             ...skill(characterId),
-            name: uniqueName(
-              label,
-              skills
-                .filter((s) => s.characterId === characterId)
-                .map((s) => s.name),
-            ),
+            name: "",
+            nameMode: "auto" as const,
+            importedLabel: label,
             kind: m.kind,
             group: row.group,
           }
         : structuredClone(skills[idx]);
     if (idx < 0)
       s.damage = { ...s.damage, attack: row.group, element: character.element };
+    if (idx < 0)
+      s.name = defaultSkillName(
+        p.characters,
+        s,
+        skills,
+        row.sourceKey
+          ? catalog.find((c) => c.key === row.sourceKey)?.name
+          : undefined,
+      );
+    if (row.iconName) s.iconName = row.iconName;
     let dest = s.id;
     if (m.kind === "damage") {
       s.multiplier = row.values[0];
@@ -174,8 +196,8 @@ export function importSkillParameters(
         : {
             ...effect(characterId),
             enabled: false,
-            name: row.label,
-            nameMode: "custom",
+            nameMode: "auto",
+            importedParameter: row.label,
             boundSkillIds: [s.id],
             category: "realtime",
             unit: row.unit,
@@ -229,5 +251,14 @@ export function importSkillParameters(
     if (idx < 0) skills.push(s);
     else skills[idx] = s;
   }
-  return { ...p, skills };
+  const sourceKey = rows.find((row) => row.id === mappings[0].rowId)?.sourceKey;
+  return {
+    ...p,
+    skills,
+    characters: sourceKey
+      ? p.characters.map((c) =>
+          c.id === characterId ? { ...c, abilityIconKey: sourceKey } : c,
+        )
+      : p.characters,
+  };
 }

@@ -1,4 +1,6 @@
 import {
+  skillGroup,
+  type Skill,
   charName,
   talentGate,
   type Talent,
@@ -73,10 +75,16 @@ export function effectCatalog(p: Project): CatalogEffect[] {
   ] as const)
     for (const owner of sortedEquipment<Talent>(owners, p.characters))
       for (const e of owner.effects) {
+        const sourceType =
+          kind === "skill"
+            ? (owner as Skill).requiredRank
+              ? "命座"
+              : skillGroup(owner as Skill)
+            : EFFECT_SOURCE_LABELS[kind];
         const name = defaultEffectName(
           p.characters,
           owner.characterId,
-          EFFECT_SOURCE_LABELS[kind],
+          sourceType,
           owner.name,
           e,
           owner.effects,
@@ -94,7 +102,16 @@ export function effectCatalog(p: Project): CatalogEffect[] {
             ),
           effect: namedEffect({ ...e, sourceId: owner.characterId }, name),
           defaultName: name,
-          source: `${character(owner.characterId)} · ${EFFECT_SOURCE_LABELS[kind]}「${owner.name || "未命名"}」`,
+          source: owner.name.startsWith(
+            character(owner.characterId) + "-" + sourceType + "-",
+          )
+            ? owner.name
+            : character(owner.characterId) +
+              " · " +
+              sourceType +
+              "「" +
+              (owner.name || "未命名") +
+              "」",
           automatic: isGlobalEffect(e),
         });
       }

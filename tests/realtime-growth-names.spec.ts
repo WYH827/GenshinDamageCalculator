@@ -73,7 +73,7 @@ test("zero-start realtime stacks appear in worker damage and detail", async ({
   await expect(page.locator(".damage-value").nth(2)).toContainText("2,070");
   await page.locator(".damage-event summary").nth(1).click();
   await expect(page.locator(".active-effects")).toContainText(
-    "奥黛塔天赋华彩（队友）",
+    "奥黛塔-天赋-华彩（队友） · 全队 星月增伤 +15%",
   );
   await expect(page.locator(".active-effects")).toContainText("当前层数：1 层");
   await expect(page.locator(".active-effects")).toContainText("效果数值：15%");
@@ -86,8 +86,8 @@ test("new effect names follow character, type and owner, with custom and reset b
   await page.goto("/");
   await page.getByLabel("角色名称", { exact: true }).fill("桑多涅");
   for (const [tab, label, ownerName, expected] of [
-    ["武器", "武器名称", "极霸剑", "桑多涅武器极霸剑"],
-    ["圣遗物", "套装名字", "测试套装", "桑多涅圣遗物测试套装"],
+    ["武器", "武器名称", "极霸剑", "桑多涅-武器-极霸剑 · 全队 攻击力"],
+    ["圣遗物", "套装名字", "测试套装", "桑多涅-圣遗物-测试套装 · 全队 攻击力"],
   ]) {
     await nav(page, tab);
     await page.getByLabel(label, { exact: true }).fill(ownerName);
@@ -111,11 +111,11 @@ test("new effect names follow character, type and owner, with custom and reset b
     .locator(":scope > summary")
     .click();
   await expect(page.getByLabel("效果名称", { exact: true })).toHaveValue(
-    "桑多涅天赋攻击转精通",
+    "桑多涅-天赋-攻击转精通 · 全队 攻击力",
   );
   await page.getByLabel("天赋名称", { exact: true }).fill("新的天赋");
   await expect(page.getByLabel("效果名称", { exact: true })).toHaveValue(
-    "桑多涅天赋新的天赋",
+    "桑多涅-天赋-新的天赋 · 全队 攻击力",
   );
   await page.getByLabel("效果名称", { exact: true }).fill("自定义名称");
   await page.getByLabel("天赋名称", { exact: true }).fill("最终天赋");
@@ -137,15 +137,19 @@ test("new effect names follow character, type and owner, with custom and reset b
     .locator(":scope > summary")
     .click();
   await expect(page.getByLabel("效果名称", { exact: true })).toHaveValue(
-    "桑多涅技能辅助E",
+    "桑多涅-普攻-辅助E · 全队 攻击力",
   );
   await page.getByRole("button", { name: "完成编辑", exact: true }).click();
   await nav(page, "角色");
   await page.getByLabel("角色名称", { exact: true }).fill("新角色");
   await nav(page, "效果列表");
   await page.getByRole("tab", { name: /实时效果/ }).click();
-  await expect(page.getByRole("tabpanel")).toContainText("新角色武器极霸剑");
-  await expect(page.getByRole("tabpanel")).toContainText("新角色技能辅助E");
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "新角色-武器-极霸剑 · 全队 攻击力",
+  );
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "新角色-普攻-辅助E · 全队 攻击力",
+  );
   await page
     .getByRole("button", { name: "编辑汇总效果 自定义名称", exact: true })
     .click();
@@ -154,7 +158,7 @@ test("new effect names follow character, type and owner, with custom and reset b
     .getByRole("button", { name: "恢复默认名称", exact: true })
     .click();
   await expect(dialog.getByLabel("效果名称", { exact: true })).toHaveValue(
-    "新角色天赋最终天赋",
+    "新角色-天赋-最终天赋 · 全队 攻击力",
   );
   await dialog.getByRole("button", { name: "完成编辑", exact: true }).click();
   await expect
@@ -165,9 +169,11 @@ test("new effect names follow character, type and owner, with custom and reset b
         STORAGE_KEY,
       ),
     )
-    .toBe("新角色天赋最终天赋");
+    .toBe("新角色-天赋-最终天赋 · 全队 攻击力");
   await page.reload();
   await nav(page, "效果列表");
   await page.getByRole("tab", { name: /实时效果/ }).click();
-  await expect(page.getByRole("tabpanel")).toContainText("新角色天赋最终天赋");
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "新角色-天赋-最终天赋 · 全队 攻击力",
+  );
 });

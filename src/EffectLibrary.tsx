@@ -1,3 +1,4 @@
+import AbilityIcon from "./AbilityIcon";
 import { EffectCopyButtons, PasteEffect } from "./EffectClipboard";
 import { defaultEffectName } from "./effect-names";
 import EnableToggle from "./EnableToggle";
@@ -33,6 +34,7 @@ export default function EffectLibrary({
   const [draft, setDraft] = useState<Effect | null>(null);
   const [category, setCategory] = useState<"global" | "realtime">("global");
   const rows = effectCatalog(p);
+  const skillsById = new Map(p.skills.map((s) => [s.id, s]));
   const entry = rows.find((r) => r.key === editing);
   return (
     <>
@@ -103,6 +105,27 @@ export default function EffectLibrary({
                         <h3>{r.effect.name || "未命名效果"}</h3>
                         <p>{r.source}</p>
                         <p>{effectSummary(r.effect)}</p>
+                        {!r.automatic && !!r.effect.boundSkillIds?.length && (
+                          <div className="bound-skill-names">
+                            绑定释放
+                            {r.effect.boundSkillIds.map((id) => {
+                              const s = skillsById.get(id);
+                              if (!s) return null;
+                              const c = p.characters.find(
+                                (c) => c.id === s.characterId,
+                              );
+                              return (
+                                <span key={id}>
+                                  <AbilityIcon character={c} skill={s} />
+                                  {c?.name && !s.name.startsWith(c.name)
+                                    ? c.name + " · "
+                                    : ""}
+                                  {s.name || "未命名技能"}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        )}
                       </div>
                       <span className="soft-badge">
                         {r.gated || r.effect.enabled === false

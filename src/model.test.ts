@@ -126,7 +126,7 @@ describe("project import and preset safety", () => {
     ];
     const next = parseProject(JSON.parse(JSON.stringify(p)));
     expect(next.artifacts[0].effects[0]).toMatchObject({
-      name: "角色 01圣遗物 · 全部 敌方抗性",
+      name: "角色 01-圣遗物 · 敌方 抗性（随攻击力变化）",
       nameMode: "auto",
     });
     expect(parseProject(JSON.parse(JSON.stringify(next)))).toEqual(next);

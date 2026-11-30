@@ -1,5 +1,6 @@
 import { z } from "zod";
 import reference from "./data/import-reference.json";
+import { iconKeyByName } from "./ability-icons";
 import relicAffixes from "./data/relic-affixes.json";
 import {
   ALL_STATS,
@@ -28,6 +29,7 @@ type MainValue = {
   full?: boolean;
 };
 export type ImportedCharacter = {
+  abilityIconKey?: string;
   skillLevels?: Partial<Record<SkillGroup, number>>;
   avatarUrl?: string;
   baseStats?: { hp: number; atk: number; def: number };
@@ -546,6 +548,10 @@ export function parseGoodImport(input: unknown): ImportAccount {
       const ref = Object.values(characterRef).find((r) => r.key === c.key);
       const row: ImportedCharacter = {
         ...c,
+        abilityIconKey: iconKeyByName(
+          ref?.name ?? c.key,
+          c.element ?? elementNames[ref?.Element ?? ""],
+        ),
         skillLevels: readSkillLevels(talent, ["auto", "skill", "burst"]),
         avatarUrl: portrait(ref),
         element: elementNames[ref?.Element ?? ""] ?? c.element,
@@ -641,6 +647,10 @@ export function parseEnkaImport(input: unknown): ImportAccount {
         .safeParse(c.propMap?.["4001"]);
       const row: ImportedCharacter = {
         avatarUrl: portrait(ref, c.costumeId),
+        abilityIconKey:
+          (variant || !multiDepotAvatars.has(String(c.avatarId))) && ref
+            ? iconKeyByName(ref.name, elementNames[ref.Element ?? ""])
+            : undefined,
         element: elementNames[ref?.Element ?? ""],
         key: `${c.avatarId}-${c.skillDepotId ?? 0}-${i}`,
         name: ref?.name ?? `角色 ${c.avatarId}`,
@@ -866,6 +876,9 @@ export function applyQuickImport(
         : {
             ...c,
             ...(o.characterBase ? source.baseStats : {}),
+            ...(o.abilityIcons && source.abilityIconKey
+              ? { abilityIconKey: source.abilityIconKey }
+              : {}),
             ...(o.characterAvatar && source.avatarUrl
               ? { avatarUrl: source.avatarUrl }
               : {}),
@@ -963,6 +976,7 @@ export type QuickImportOptions = Partial<
     | "characterName"
     | "characterLevel"
     | "skillLevels"
+    | "abilityIcons"
     | "characterConstellation"
     | "characterBase"
     | "characterAvatar"
@@ -988,6 +1002,7 @@ export function defaultImportOptions(
       source?.level !== undefined && CHARACTER_LEVELS.includes(source.level),
     characterConstellation: source?.constellation !== undefined,
     skillLevels: !!source?.skillLevels,
+    abilityIcons: !!source?.abilityIconKey,
     characterBase: !!source?.baseStats,
     characterAvatar: !!source?.avatarUrl,
     characterElement: Object.values(elementNames).includes(

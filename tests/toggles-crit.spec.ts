@@ -67,12 +67,14 @@ test("persistent creation controls, enabled states, source defaults and filtered
     .first()
     .click();
   await expect(page.getByLabel("技能名称", { exact: true })).toHaveValue(
-    "芙宁娜普攻",
+    "芙宁娜-普攻-火元素伤害",
   );
   await page.getByLabel("技能名称", { exact: true }).fill("芙宁娜E");
   await page.getByRole("button", { name: "提供效果", exact: true }).click();
   await page.getByRole("button", { name: "添加效果", exact: true }).click();
-  await expect(page.locator(".effect-fold-title")).toContainText("芙宁娜技能E");
+  await expect(page.locator(".effect-fold-title")).toContainText(
+    "芙宁娜-普攻-E",
+  );
   await page.getByRole("button", { name: "完成编辑", exact: true }).click();
   await nav("效果列表");
   await page.getByRole("tab", { name: /实时效果/ }).click();

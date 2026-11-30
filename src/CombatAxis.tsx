@@ -1,3 +1,4 @@
+import AbilityIcon from "./AbilityIcon";
 import {
   useEffect,
   useId,
@@ -48,6 +49,8 @@ export default function CombatAxis({
     x: number;
     y: number;
     text: string;
+    skillId?: string;
+    effectKey?: string;
   } | null>(null);
   const detailRef = useRef<HTMLElement>(null),
     id = useId();
@@ -94,6 +97,7 @@ export default function CombatAxis({
   const show = (
     ev: MouseEvent<SVGElement> | FocusEvent<SVGElement>,
     text: string,
+    visual?: { skillId?: string; effectKey?: string },
   ) => {
     const box = ev.currentTarget.getBoundingClientRect();
     const mouse = "clientX" in ev;
@@ -110,6 +114,7 @@ export default function CombatAxis({
         ),
       ),
       text,
+      ...visual,
     });
   };
   const activate = (fn: () => void) => (event: React.KeyboardEvent) => {
@@ -140,6 +145,9 @@ export default function CombatAxis({
   }, [rows]);
   const globalY = baseline + 55 + Math.max(1, data.tracks.length) * 42,
     height = globalY + 60 + (expanded ? data.globalKeys.length * 36 : 0);
+  const hoveredSkill = tooltip?.skillId
+    ? p.skills.find((s) => s.id === tooltip.skillId)
+    : undefined;
   const currentPage = Math.min(
     effectPage,
     Math.max(0, Math.ceil(list.length / 20) - 1),
@@ -419,8 +427,8 @@ export default function CombatAxis({
                     role="button"
                     tabIndex={0}
                     aria-label={tip}
-                    onMouseEnter={(e) => show(e, tip)}
-                    onFocus={(e) => show(e, tip)}
+                    onMouseEnter={(e) => show(e, tip, { skillId: r.skill.id })}
+                    onFocus={(e) => show(e, tip, { skillId: r.skill.id })}
                     onBlur={() => setTooltip(null)}
                     onClick={() => {
                       setTooltip(null);
@@ -457,8 +465,12 @@ export default function CombatAxis({
                           tabIndex={0}
                           aria-label={tip}
                           data-transition-id={segment.transitionId}
-                          onMouseEnter={(e) => show(e, tip)}
-                          onFocus={(e) => show(e, tip)}
+                          onMouseEnter={(e) =>
+                            show(e, tip, { effectKey: entry.key })
+                          }
+                          onFocus={(e) =>
+                            show(e, tip, { effectKey: entry.key })
+                          }
                           onBlur={() => setTooltip(null)}
                           onClick={() =>
                             choose({ kind: "event", id: segment.transitionId })
@@ -544,8 +556,10 @@ export default function CombatAxis({
                         role="button"
                         tabIndex={0}
                         aria-label={tip}
-                        onMouseEnter={(e) => show(e, tip)}
-                        onFocus={(e) => show(e, tip)}
+                        onMouseEnter={(e) =>
+                          show(e, tip, { effectKey: entry.key })
+                        }
+                        onFocus={(e) => show(e, tip, { effectKey: entry.key })}
                         onBlur={() => setTooltip(null)}
                         onClick={() => choose({ kind: "global", key })}
                         onKeyDown={activate(() =>
@@ -586,6 +600,20 @@ export default function CombatAxis({
           className="combat-axis-tooltip"
           style={{ left: tooltip.x, top: tooltip.y }}
         >
+          {hoveredSkill && (
+            <AbilityIcon
+              skill={hoveredSkill}
+              character={p.characters.find(
+                (c) => c.id === hoveredSkill.characterId,
+              )}
+            />
+          )}{" "}
+          {tooltip.effectKey && (
+            <EffectSourceVisual
+              project={p}
+              entry={byKey.get(tooltip.effectKey)}
+            />
+          )}{" "}
           {tooltip.text}
         </div>
       )}

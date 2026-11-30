@@ -26,6 +26,8 @@ stats = json.loads(source("src/data/stats/talents.json", "stats.json"))
 out = ROOT / "public/skill-data"
 out.mkdir(exist_ok=True)
 
+talent_icons = json.loads(source("src/data/image/talents.json", "talent-icons.json"))
+rank_icons = json.loads(source("src/data/image/constellations.json", "rank-icons.json"))
 def extract(key):
     data = json.loads(source(f"src/data/ChineseSimplified/talents/{key}.json", f"{key}.json"))
     groups = []
@@ -40,4 +42,10 @@ def extract(key):
 with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
     index = list(pool.map(extract, sorted(stats)))
 save(ROOT / "src/data/skill-db-index.json", index)
+save(ROOT / "src/data/ability-icons.json", {
+    key: {
+        "skills": {slot: talent_icons[key]["filename_" + slot] for slot in stats[key]},
+        "ranks": [rank_icons[key]["filename_c" + str(rank)] for rank in range(1, 7)]
+    } for key in sorted(stats)
+})
 (out / "LICENSE.txt").write_bytes(source("LICENSE", "license.txt"))

@@ -420,6 +420,7 @@ export type Damage = {
   special: (typeof SPECIALS)[number] | "";
 };
 export type Character = {
+  abilityIconKey?: string;
   skillLevels?: Record<SkillGroup, number>;
   avatarUrl?: string;
   id: string;
@@ -462,6 +463,7 @@ export type LevelEffectValue = {
   duration: number | null;
 };
 export type Effect = {
+  importedParameter?: string;
   levelSkillId?: string;
   levelValues?: LevelEffectValue[];
   levelGroups?: SkillGroup[];
@@ -575,6 +577,9 @@ export function artifactMainStatLabel(
   );
 }
 export type Skill = {
+  iconName?: string;
+  nameMode?: "auto" | "custom";
+  importedLabel?: string;
   presetOwnerId?: string;
   requiredRank?: number;
   group?: SkillGroup;
@@ -624,8 +629,8 @@ export function rankTalent(c: Character, rank: number): Talent {
     global: true,
     outsideActive: true,
     levelGroups: [],
-    name: "技能等级 +3",
-    nameMode: "custom",
+    name: "",
+    nameMode: "auto",
   };
   return {
     id,

@@ -1,3 +1,5 @@
+import { iconKeyByName } from "./ability-icons";
+import AbilityIcon, { SkillChoicePreview } from "./AbilityIcon";
 import { useEffect, useRef, useState } from "react";
 import { Modal, Field, CharacterSelect } from "./components";
 import { SKILL_GROUPS, type Project } from "./model";
@@ -24,13 +26,9 @@ export default function SkillDataImport({
   const [target, setTarget] = useState(initialId);
   const preferred = (id: string) => {
     const c = p.characters.find((c) => c.id === id);
-    return (
-      SKILL_DATABASE.find(
-        (s) =>
-          s.name === c?.name ||
-          s.name === c?.name + " (" + c?.element + "元素)",
-      )?.key ?? ""
-    );
+    return c
+      ? (iconKeyByName(c.name, c.element) ?? c.abilityIconKey ?? "")
+      : "";
   };
   const [source, setSource] = useState(() => preferred(target));
   const [rows, setRows] = useState<SkillParameter[]>([]),
@@ -183,6 +181,7 @@ export default function SkillDataImport({
                       checked={!!m}
                       onChange={(e) => select(r, e.target.checked)}
                     />{" "}
+                    <AbilityIcon group={r.group} iconName={r.iconName} />
                     <b>{r.label}</b>{" "}
                     <small>
                       {r.group} · {r.talent}
@@ -232,6 +231,12 @@ export default function SkillDataImport({
                           </select>
                         </Field>
                         <Field label="目标技能">
+                          {owner && (
+                            <SkillChoicePreview
+                              characters={p.characters}
+                              skill={owner}
+                            />
+                          )}
                           <select
                             aria-label="目标技能"
                             value={m.skillId}

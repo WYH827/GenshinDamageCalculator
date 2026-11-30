@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   SKILL_DATABASE,
   skillParameters,
+  isImportableParameter,
   importSkillParameters,
   newMapping,
 } from "./skill-data";
@@ -14,12 +15,14 @@ describe("bundled skill data", () => {
   it("reads each displayed operand for every character, including fixed parameters", () => {
     for (const c of SKILL_DATABASE) {
       const raw = file(c.key) as { labels: string[] }[],
-        rows = skillParameters(raw);
+        rows = skillParameters(raw, c.key);
       const operands = raw
         .flatMap((b) => b.labels)
+        .filter((l) => isImportableParameter(l.split("|")[0]))
         .join("")
         .match(/\{param\d+:/g)!.length;
       expect(rows.length, c.key).toBe(operands);
+      expect(rows.every((r) => r.iconName && r.sourceKey === c.key)).toBe(true);
       expect(new Set(rows.map((r) => r.id)).size).toBe(operands);
       expect(
         rows.every(
@@ -32,6 +35,26 @@ describe("bundled skill data", () => {
           .every((r) => new Set(r.values).size === 1),
       ).toBe(true);
     }
+  });
+  it("skips cooldowns and energy costs but retains interval, duration, and energy-based damage", () => {
+    const rows = skillParameters(file("furina"), "furina");
+    expect(
+      rows.some((r) => r.label === "冷却时间" || r.label === "元素能量"),
+    ).toBe(false);
+    expect(rows.some((r) => r.label === "持续时间" && r.seconds)).toBe(true);
+    expect(
+      ["每层能量伤害", "元素充能效率提升", "伤害间隔"].every(
+        isImportableParameter,
+      ),
+    ).toBe(true);
+    const r = rows.find((r) => r.label === "海薇玛夫人伤害")!,
+      p = newProject();
+    const next = parseProject(
+      importSkillParameters(p, p.characters[0].id, rows, [newMapping(r)]),
+    );
+    expect(next.skills[0].name).toBe("芙宁娜-战技-孤心沙龙 · 海薇玛夫人伤害");
+    expect(next.skills[0].iconName).toBe(r.iconName);
+    expect(next.characters[0].abilityIconKey).toBe("furina");
   });
   it("retains separate ratios, the original formula and hit count for a mixed scaling skill", () => {
     const parts = skillParameters(file("alhaitham")).filter((r) =>

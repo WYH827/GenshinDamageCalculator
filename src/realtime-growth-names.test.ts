@@ -80,7 +80,7 @@ describe("periodic realtime damage effects starting from zero", () => {
     expect(
       activeEffectsAt(parseProject(p), "hit1.5").find((r) => r.key === key)
         ?.effect.name,
-    ).toBe("奥黛塔天赋华彩（队友）");
+    ).toBe("奥黛塔-天赋-华彩（队友） · 全队 星月增伤 +15%");
   });
   it("zero/negative deltas never grow, duration expires, and a direct zero clears a schedule", () => {
     const { p } = fixture();
@@ -120,10 +120,10 @@ describe("automatic effect names", () => {
     p.skills[0].effects = [{ ...e }];
     const next = syncEffectNames(p);
     expect(effectCatalog(next).map((r) => r.effect.name)).toEqual([
-      "奥黛塔武器星锋剑",
-      "奥黛塔圣遗物测试套装",
-      "奥黛塔天赋华彩（队友）",
-      "桑多涅技能测试E",
+      "奥黛塔-武器-星锋剑 · 全队 星月增伤 +15%",
+      "奥黛塔-圣遗物-测试套装 · 全队 星月增伤 +15%",
+      "奥黛塔-天赋-华彩（队友） · 全队 星月增伤 +15%",
+      "桑多涅-战技-测试E · 全队 星月增伤 +15%",
     ]);
     const saved = parseProject(JSON.parse(JSON.stringify(next)));
     expect(effectCatalog(saved).map((r) => r.effect.name)).toEqual(
@@ -142,7 +142,7 @@ describe("automatic effect names", () => {
     next.talents[0].name = "新天赋";
     const renamed = syncEffectNames(next);
     expect(renamed.talents[0].effects.map((e) => e.name)).toEqual([
-      "新角色天赋新天赋",
+      "新角色-天赋-新天赋 · 全队 星月增伤 +15%",
       "手动名称",
       "旧名称",
     ]);
@@ -154,7 +154,7 @@ describe("automatic effect names", () => {
     );
     expect(
       namedEffect({ ...e, nameMode: "auto", name: "old" }, defaultName).name,
-    ).toBe("新角色天赋新天赋");
+    ).toBe("新角色-天赋-新天赋");
     expect(
       namedEffect({ ...e, nameMode: "custom", name: "" }, defaultName).name,
     ).toBe("");

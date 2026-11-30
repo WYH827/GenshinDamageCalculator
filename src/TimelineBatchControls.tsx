@@ -1,3 +1,4 @@
+import { SkillChoicePreview } from "./AbilityIcon";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import { Field, Modal, Num } from "./components";
@@ -116,6 +117,10 @@ export default function TimelineBatchControls({
       </div>
       {adding && (
         <Modal title="批量添加技能事件" onClose={() => setAdding(false)}>
+          <SkillChoicePreview
+            characters={p.characters}
+            skill={p.skills.find((s) => s.id === skillId)}
+          />
           <Field label="触发技能">
             <select
               value={skillId}

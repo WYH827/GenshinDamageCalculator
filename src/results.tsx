@@ -1,3 +1,6 @@
+import AbilityIcon from "./AbilityIcon";
+import EffectSourceVisual from "./EffectSourceVisual";
+import { effectCatalog } from "./effect-catalog";
 import { availableTimeline } from "./model";
 import { useState, useMemo, useLayoutEffect } from "react";
 import CombatAxis from "./CombatAxis";
@@ -91,6 +94,10 @@ function Snapshot({
   result: DamageResult;
   detail: CalculationDetail;
 }) {
+  const catalog = useMemo(
+    () => new Map(effectCatalog(p).map((entry) => [entry.key, entry])),
+    [p],
+  );
   const effects = detail.effects;
   const foreground = foregroundAt(p, event.id);
   return (
@@ -210,7 +217,13 @@ function Snapshot({
               return (
                 <div className="active-effect" key={key}>
                   <div>
-                    <strong>{e.name || "未命名效果"}</strong>
+                    <strong className="ability-heading">
+                      <EffectSourceVisual
+                        project={p}
+                        entry={catalog.get(key)}
+                      />
+                      {e.name || "未命名效果"}
+                    </strong>
                     <span>{effectSummary(e)}</span>
                   </div>
                   <div>
@@ -543,7 +556,10 @@ export default function Results({
                     <strong>
                       {charName(c, displayProject.characters.indexOf(c))}
                     </strong>
-                    <small>{skill.name || "未命名技能"}</small>
+                    <small className="damage-skill-label">
+                      <AbilityIcon character={c} skill={skill} />
+                      {skill.name || "未命名技能"}
+                    </small>
                   </span>
                 </span>
                 <span className="damage-time">{event.time.toFixed(2)}s</span>

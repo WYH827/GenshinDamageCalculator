@@ -1,4 +1,8 @@
 import {
+  skillGroup,
+  type Skill,
+  isEnemyEffect,
+  isDamageEffect,
   charName,
   effectTypeName,
   type Character,
@@ -30,6 +34,37 @@ export function syncProjectName(p: Project): Project {
   };
 }
 
+export function defaultSkillName(
+  characters: Character[],
+  s: Skill,
+  siblings: Skill[],
+  sourceName?: string,
+) {
+  const index = characters.findIndex((c) => c.id === s.characterId);
+  const owner =
+    characters[index]?.name ||
+    sourceName ||
+    (s.importedLabel && s.name?.split("-")[0]) ||
+    (index < 0 ? "角色" : charName(characters[index], index));
+  const group = s.requiredRank ? s.requiredRank + "命" : skillGroup(s);
+  const action =
+    s.importedLabel ||
+    (s.kind === "damage"
+      ? s.damage.special +
+        s.damage.element +
+        (s.damage.element === "物理" ? "" : "元素") +
+        "伤害"
+      : s.kind === "empty"
+        ? "不造成伤害"
+        : "提供效果");
+  return uniqueName(
+    [owner, group, action].join("-"),
+    siblings
+      .filter((o) => o.id !== s.id && o.characterId === s.characterId)
+      .map((o) => o.name),
+  );
+}
+
 export function defaultEffectName(
   characters: Character[],
   sourceId: string,
@@ -45,35 +80,71 @@ export function defaultEffectName(
     character && name.startsWith(character)
       ? name.slice(character.length).trimStart()
       : name;
+  const isSkill = ["技能", "普攻", "战技", "大招"].includes(sourceType);
+  const clean = suffix.replace(/^[-·\s]+/, "");
   const base =
-    character + (suffix.startsWith(sourceType) ? suffix : sourceType + suffix);
+    isSkill && character && name.startsWith(character + "-" + sourceType + "-")
+      ? name
+      : [character, sourceType, clean === sourceType ? "" : clean]
+          .filter(Boolean)
+          .join("-");
   if (!value) return base;
   const sameSource = siblings.filter(
     (e) => e.sourceId === value.sourceId || sourceType === "环境/元素共鸣",
   );
-  if (
-    suffix &&
-    sameSource.filter((e) => automaticEffectName(e) || e.id === value.id)
-      .length <= 1 &&
-    !sameSource.some(
-      (e) =>
-        e.id !== value.id && !automaticEffectName(e) && e.name.trim() === base,
-    )
-  )
-    return base;
-  const describe = (e: Effect) =>
-    (e.type === "敌方抗性"
-      ? e.damage.element
+  const describe = (e: Effect) => {
+    const target = isEnemyEffect(e.type)
+      ? "敌方"
       : {
           team: "全队",
           self: "自身",
           foreground: "前台",
-          elements: e.targetElements.join("/"),
-          custom: "指定队友",
-        }[e.target]) +
-    " " +
-    effectTypeName(e.type);
-  const title = base + " · " + describe(value);
+          elements: e.targetElements.join("/") + "元素队员",
+          custom:
+            characters
+              .filter((c) => e.targetIds.includes(c.id))
+              .map((c) => charName(c, characters.indexOf(c)))
+              .join("/") || "指定队友",
+        }[e.target];
+    const restriction =
+      e.type === "敌方抗性" ||
+      isDamageEffect(e.type) ||
+      ["暴击率", "暴击伤害"].includes(e.type)
+        ? [
+            e.damage.special,
+            e.damage.element === "全部" ? "" : e.damage.element,
+            e.damage.attack === "全部" ? "" : e.damage.attack,
+          ]
+            .filter(Boolean)
+            .join("")
+        : "";
+    const type =
+      e.type === "敌方抗性"
+        ? "抗性"
+        : e.type === "改变技能等级"
+          ? (e.levelGroups?.join("/") || "技能") + "等级"
+          : effectTypeName(e.type);
+    const value =
+      e.valueMode !== "number"
+        ? "（随" + e.variableStat + "变化）"
+        : e.levelValues
+          ? "（随等级变化）"
+          : e.value === 0
+            ? ""
+            : (e.type.startsWith("独立乘区")
+                ? " ×"
+                : e.value > 0
+                  ? " +"
+                  : " ") +
+              e.value +
+              (e.unit === "percent" ? "%" : "");
+    return target + " " + restriction + type + value;
+  };
+  const context =
+    value.importedParameter && !base.includes(value.importedParameter)
+      ? base + " · " + value.importedParameter
+      : base;
+  const title = context + " · " + describe(value);
   const used = new Set(
     sameSource
       .filter((e) => e.id !== value.id && !automaticEffectName(e))
@@ -83,7 +154,10 @@ export function defaultEffectName(
   let skip = sameSource
     .slice(0, position < 0 ? sameSource.length : position)
     .filter(
-      (e) => automaticEffectName(e) && describe(e) === describe(value),
+      (e) =>
+        automaticEffectName(e) &&
+        e.importedParameter === value.importedParameter &&
+        describe(e) === describe(value),
     ).length;
   for (let n = 1; ; n++) {
     const candidate = n === 1 ? title : title + " " + n;
@@ -124,12 +198,18 @@ export function syncEffectNames(p: Project): Project {
         ),
       ),
     }));
+  const skills = p.skills.map((s) => ({ ...s }));
+  for (const s of skills)
+    if (s.nameMode === "auto")
+      s.name = defaultSkillName(p.characters, s, skills);
   return {
     ...p,
     weapons: names(p.weapons, "武器"),
     artifacts: names(p.artifacts, "圣遗物"),
     talents: p.talents.map((t) => names([t], t.rank ? "命座" : "天赋")[0]),
-    skills: names(p.skills, "技能"),
+    skills: skills.map(
+      (s) => names([s], s.requiredRank ? "命座" : skillGroup(s))[0],
+    ),
     globals: p.globals.map((e) =>
       namedEffect(
         e,

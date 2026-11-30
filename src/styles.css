@@ -4512,3 +4512,29 @@ select:disabled {
 .skill-import-levels {display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:4px;padding:8px;}
 .effect-fold-actions { flex-wrap:wrap; }
 @media(max-width:600px){ .batch-order-controls {grid-column:1/-1;} .effect-category .global-card {flex-wrap:wrap;} .effect-category .global-content {min-width:45%;} }
+
+.ability-icon.skill-kind-icon {
+  position:relative; display:inline-grid; place-items:center; vertical-align:middle;
+  width:32px; height:32px; flex:0 0 auto; padding:0; overflow:visible;
+  border-radius:8px; background:#657762; color:white;
+}
+.ability-icon img {width:90%;height:90%;object-fit:contain;}
+.ability-icon b {position:absolute;right:-2px;bottom:-2px;display:grid;place-items:center;min-width:13px;height:13px;padding:0 2px;border:1px solid white;border-radius:4px;background:#354936;color:white;font:700 9px/1 system-ui;letter-spacing:0;}
+.ability-heading,.ability-preview,.damage-skill-label {display:flex;align-items:center;gap:7px;}
+.ability-preview {margin-bottom:10px;}
+.rank-panel .rank-damage-label {white-space:normal;overflow-wrap:anywhere;}
+.skill-binding .ability-icon,.damage-skill-label .ability-icon,.skill-import-row .ability-icon {width:24px;height:24px;}
+.damage-character .damage-skill-label {display:flex;white-space:normal;}
+.event-name > .ability-icon,.effect-source-group .ability-icon {flex-shrink:0;}
+.skill-card-header .button-group,.group-header,.rank-panel .subheading,.timeline-batch-toolbar.is-idle .timeline-actions {flex-wrap:wrap;}
+@media(max-width:700px){.event-name .ability-icon {width:25px;height:25px}.skill-card-header .button-group {justify-content:flex-end}.timeline-batch-toolbar.is-idle:has(.timeline-actions button:nth-child(5)) {flex-wrap:wrap;}}
+
+@media(max-width:700px) {
+  .skill-card .skill-card-header {display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px 10px;}
+  .skill-card .skill-card-header > .button-group {grid-column:2 / -1;justify-self:end;}
+  .skill-card .skill-label {min-width:0;}
+}
+
+.bound-skill-names,.bound-skill-names > span {display:flex;align-items:center;flex-wrap:wrap;gap:5px;}
+.bound-skill-names {font-size:11px;color:#687969;margin-top:5px;}
+.bound-skill-names .ability-icon {width:21px;height:21px;}

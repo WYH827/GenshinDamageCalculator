@@ -75,6 +75,7 @@ const damageSchema = z.object({
 });
 const characterSchema = z
   .object({
+    abilityIconKey: z.string().max(100).optional(),
     skillLevels: z
       .record(z.enum(SKILL_GROUPS), num.int().min(1).max(15))
       .optional(),
@@ -252,6 +253,7 @@ const formulaRulesSchema = z
 
 const effectSchema = z
   .object({
+    importedParameter: text.optional(),
     enabled: z.boolean().optional(),
     id,
     name: text,
@@ -396,6 +398,13 @@ const weaponSchema = z.object({
 });
 const skillSchema = z
   .object({
+    iconName: z
+      .string()
+      .regex(/^[a-zA-Z0-9_]+$/)
+      .max(150)
+      .optional(),
+    nameMode: z.enum(["auto", "custom"]).optional(),
+    importedLabel: text.optional(),
     id,
     name: text,
     characterId: id,

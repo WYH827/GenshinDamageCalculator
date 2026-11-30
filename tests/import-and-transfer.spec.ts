@@ -13,13 +13,11 @@ const saved = (page: Page): Promise<Project> =>
   page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), STORAGE_KEY);
 async function open(page: Page, p: Project) {
   await page.goto("/");
-  await page
-    .getByLabel("导入方案文件", { exact: true })
-    .setInputFiles({
-      name: "test.json",
-      mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify(p)),
-    });
+  await page.getByLabel("导入方案文件", { exact: true }).setInputFiles({
+    name: "test.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(p)),
+  });
   await page.getByRole("button", { name: "确认", exact: true }).click();
 }
 test("matched slots follow the team, unmatched slots stay skipped through reorder and apply", async ({
@@ -90,6 +88,13 @@ test("read and import one or more specific talent parameters through the skill e
   const madame = d
     .locator(".skill-import-row")
     .filter({ hasText: "海薇玛夫人伤害" });
+  await expect(madame.locator(".ability-icon b")).toHaveText("E");
+  await expect(
+    d.locator(".skill-import-row").filter({ hasText: /冷却时间|元素能量/ }),
+  ).toHaveCount(0);
+  await expect(
+    d.locator(".skill-import-row").filter({ hasText: "持续时间" }).first(),
+  ).toBeAttached();
   await madame.getByRole("radio").check();
   await madame.getByLabel("目标技能").selectOption(existing.id);
   await madame.locator("summary").click();
@@ -115,7 +120,7 @@ test("read and import one or more specific talent parameters through the skill e
     name: "既有召唤物",
     damage: { scaling: "生命值" },
   });
-  expect(result.skills[1].name).toContain("乌瑟勋爵伤害");
+  expect(result.skills[1].name).toBe("芙宁娜-战技-孤心沙龙 · 乌瑟勋爵伤害");
   expect(result.skills[2].name).toContain("谢贝蕾妲小姐伤害");
 });
 test("cut from weapon into artifacts preserves a trigger, copying to the library creates a second effect", async ({

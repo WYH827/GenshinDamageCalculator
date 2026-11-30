@@ -1,9 +1,11 @@
+import AbilityIcon, { SkillChoicePreview } from "./AbilityIcon";
+import { DamageActions, DamageClipboard } from "./DamageClipboard";
 import EnableToggle from "./EnableToggle";
 import EffectSourceVisual from "./EffectSourceVisual";
 import CharacterVisual from "./CharacterVisual";
 import TimelineEventGroup from "./TimelineEventGroup";
-import { Fragment, useMemo, useState } from "react";
-import { Copy, Pencil, Plus, Trash2 } from "lucide-react";
+import { Fragment, useContext, useMemo, useState } from "react";
+import { ClipboardPaste, Copy, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   CharacterSelect,
   Field,
@@ -76,6 +78,8 @@ export default function TimelineSection({
     characterId: string;
     time: number;
   } | null>(null);
+  const damageClip = useContext(DamageClipboard);
+  const [pasteTime, setPasteTime] = useState<number | null>(null);
   const [globalsExpanded, setGlobalsExpanded] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [selecting, setSelecting] = useState(false);
@@ -309,6 +313,12 @@ export default function TimelineSection({
         onAdding={setAddingBatch}
         actions={
           <div className="button-group timeline-actions">
+            {damageClip.item?.kind === "event" && (
+              <button className="btn" onClick={() => setPasteTime(endTime(p))}>
+                <ClipboardPaste size={15} />
+                粘贴伤害事件
+              </button>
+            )}
             <button className="btn" onClick={newDraft}>
               <Plus size={16} />
               触发效果
@@ -527,6 +537,14 @@ export default function TimelineSection({
                         ) : null;
                       })()
                     )}
+                    {s && (
+                      <AbilityIcon
+                        character={p.characters.find(
+                          (c) => c.id === s.characterId,
+                        )}
+                        skill={s}
+                      />
+                    )}
                     <div>
                       <span className="event-kind-badge">
                         {category === "skill"
@@ -609,8 +627,13 @@ export default function TimelineSection({
                       <span>
                         {r?.source ||
                           (s
-                            ? p.characters.find((c) => c.id === s.characterId)
-                                ?.name
+                            ? [
+                                p.characters.find((c) => c.id === s.characterId)
+                                  ?.name || "未命名角色",
+                                s.requiredRank
+                                  ? s.requiredRank + "命"
+                                  : skillGroup(s),
+                              ].join(" · ")
                             : "前台角色切换")}
                       </span>
                     </div>
@@ -815,6 +838,11 @@ export default function TimelineSection({
                       )}
                   </div>
                   <div className="button-group event-controls">
+                    {generated &&
+                      s?.kind === "damage" &&
+                      e.kind === "skill" && (
+                        <DamageActions skill={s} event={e} />
+                      )}
                     {!generated && (
                       <>
                         {e.kind === "effectTrigger" && (
@@ -835,13 +863,17 @@ export default function TimelineSection({
                             <Pencil size={14} />
                           </button>
                         )}
-                        <button
-                          className="icon-btn"
-                          aria-label={`复制事件 ${title}`}
-                          onClick={() => append(copyTimelineEvent(e))}
-                        >
-                          <Copy size={14} />
-                        </button>
+                        {s?.kind === "damage" && e.kind === "skill" ? (
+                          <DamageActions skill={s} event={e} />
+                        ) : (
+                          <button
+                            className="icon-btn"
+                            aria-label={`复制事件 ${title}`}
+                            onClick={() => append(copyTimelineEvent(e))}
+                          >
+                            <Copy size={14} />
+                          </button>
+                        )}
                         <button
                           className="icon-btn danger"
                           aria-label={`删除事件 ${title}`}
@@ -901,7 +933,9 @@ export default function TimelineSection({
                               )}
                               {entry.effect.name || "未命名效果"}
                             </strong>
-                            <span>技能绑定 · {entry.source}</span>
+                            <span>
+                              {s?.name || "技能"}释放时触发 · {entry.source}
+                            </span>
                           </div>
                         </div>
                         <div className="event-detail">
@@ -1027,6 +1061,7 @@ export default function TimelineSection({
           </div>
           {realtime.find((r) => r.key === draft.effectKey) && (
             <div className="info-strip">
+              <EffectSourceVisual project={p} entry={draftEntry} />
               {effectSummary(
                 realtime.find((r) => r.key === draft.effectKey)!.effect,
               )}
@@ -1092,8 +1127,47 @@ export default function TimelineSection({
           </div>
         </Modal>
       )}
+      {pasteTime !== null && damageClip.item?.kind === "event" && (
+        <Modal title="粘贴伤害事件" onClose={() => setPasteTime(null)}>
+          <SkillChoicePreview
+            characters={p.characters}
+            skill={p.skills.find(
+              (s) =>
+                damageClip.item?.kind === "event" &&
+                s.id === damageClip.item.event.skillId,
+            )}
+          />
+          <Field label="粘贴到第几秒">
+            <Num
+              label="粘贴到第几秒"
+              disableWheel
+              min={0}
+              unit="s"
+              value={pasteTime}
+              onChange={setPasteTime}
+            />
+          </Field>
+          <div className="form-actions">
+            <button className="btn" onClick={() => setPasteTime(null)}>
+              取消
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                if (damageClip.pasteEvent(pasteTime)) setPasteTime(null);
+              }}
+            >
+              确认粘贴
+            </button>
+          </div>
+        </Modal>
+      )}
       {skillDraft && (
         <Modal title="添加技能事件" onClose={() => setSkillDraft(null)}>
+          <SkillChoicePreview
+            characters={p.characters}
+            skill={p.skills.find((s) => s.id === skillDraft.skillId)}
+          />
           <Field label="技能">
             <select
               value={skillDraft.skillId}

@@ -154,6 +154,11 @@ describe("GGScanner and Enka quick import", () => {
         },
       ],
     }).characters;
+    expect(characters.map((c) => c.abilityIconKey)).toEqual([
+      "amber",
+      "travelerhydro",
+      undefined,
+    ]);
     expect(characters.map((c) => c.skillLevels)).toEqual([
       { 普攻: 6, 战技: 8, 大招: 9 },
       { 普攻: 7, 战技: 4, 大招: 10 },

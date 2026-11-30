@@ -1,3 +1,4 @@
+import AbilityIcon, { SkillChoicePreview } from "./AbilityIcon";
 import { SkillEffectTable } from "./SkillLevelFields";
 import { SKILL_GROUPS, LEVELS, levelEffectRow } from "./model";
 import {
@@ -582,6 +583,12 @@ export function EffectEditor({
               <label key={s.id}>
                 <input
                   type="checkbox"
+                  aria-label={
+                    (characters.find((c) => c.id === s.characterId)?.name ||
+                      "未命名角色") +
+                    " · " +
+                    (s.name || "未命名技能")
+                  }
                   checked={value.boundSkillIds?.includes(s.id) ?? false}
                   onChange={(event) =>
                     update({
@@ -591,6 +598,10 @@ export function EffectEditor({
                         : value.boundSkillIds?.filter((id) => id !== s.id),
                     })
                   }
+                />
+                <AbilityIcon
+                  character={characters.find((c) => c.id === s.characterId)}
+                  skill={s}
                 />
                 {characters.find((c) => c.id === s.characterId)?.name ||
                   "未命名角色"}{" "}
@@ -775,6 +786,10 @@ export function EffectEditor({
       )}
       {value.levelSkillId && (
         <Field label="等级随技能">
+          <SkillChoicePreview
+            characters={characters}
+            skill={skills.find((s) => s.id === value.levelSkillId)}
+          />
           <select
             value={value.levelSkillId}
             onChange={(ev) => update({ levelSkillId: ev.target.value })}
@@ -1170,6 +1185,7 @@ export function EffectsList({
   ownerName = "",
   ownerSkillId,
   location,
+  sourceIcon,
   parentOff = false,
   locked = false,
 }: {
@@ -1183,6 +1199,7 @@ export function EffectsList({
   ownerName?: string;
   ownerSkillId?: string;
   location: EffectLocation;
+  sourceIcon?: ReactNode;
   parentOff?: boolean;
   locked?: boolean;
 }) {
@@ -1249,7 +1266,7 @@ export function EffectsList({
             key={e.id}
             title={
               <>
-                效果 {String(i + 1).padStart(2, "0")} ·{" "}
+                {sourceIcon}效果 {String(i + 1).padStart(2, "0")} ·{" "}
                 {automaticEffectName(e)
                   ? generatedName
                   : e.name || "未命名效果"}

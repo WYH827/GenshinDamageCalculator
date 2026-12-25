@@ -38,7 +38,14 @@ export async function queryEnka(uid: string, source: EnkaSource = "enka") {
         {
           400: "UID格式错误",
           404: "未找到该账号",
-          424: "游戏服务维护中，请稍后重试",
+          409:
+            source === "microgg"
+              ? `${name}拒绝了转发请求（409），请切换其它数据来源`
+              : `${name}暂时不可用（409）`,
+          424:
+            source === "enka"
+              ? "游戏服务维护中，请稍后重试"
+              : `${name}当前返回 424，源站已拒绝查询；请切换其它数据来源`,
           429: `${name}请求过快，请稍后重试`,
           403: `${name}暂时拒绝请求，请稍后重试`,
           500: `${name}服务暂不可用`,

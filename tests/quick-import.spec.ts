@@ -321,7 +321,7 @@ test("UID starts first, provider labels render cleanly and switching clears the 
     name: "UID查询接口",
     exact: true,
   });
-  await expect(providers).toHaveAttribute("data-value", "cloudflare-page");
+  await expect(providers).toHaveAttribute("data-value", "cloudflare");
   await providers.click();
   await expect(page.getByRole("listbox").getByRole("option")).toHaveCount(6);
   const rows = await page
@@ -338,6 +338,7 @@ test("UID starts first, provider labels render cleanly and switching clears the 
       })),
     );
   expect(rows.filter((row) => row.struck).map((row) => row.value)).toEqual([
+    "cloudflare-page",
     "cloudflare-microgg",
     "microgg",
     "enka",
@@ -379,7 +380,7 @@ test("UID starts first, provider labels render cleanly and switching clears the 
   await page.getByLabel("原神UID", { exact: true }).fill("618285856");
   await page.getByRole("button", { name: "读取账号", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("MicroGG · 1个角色");
-  await chooseEnkaProvider(page, "cloudflare");
+  await chooseEnkaProvider(page, "cloudflare-page");
   await expect(page.getByLabel("来源角色", { exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "确认导入", exact: true }),

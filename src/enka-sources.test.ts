@@ -76,3 +76,10 @@ it("does not let a limited upstream block another source and rejects redirects o
   );
   expect((await worker.fetch(request("page"), env)).status).toBe(502);
 });
+it("reports MicroGG 424 as an upstream rejection, not game maintenance", async () => {
+  const fetcher = vi.fn(async () => new Response("", { status: 424 }));
+  vi.stubGlobal("fetch", fetcher);
+  const response = await worker.fetch(request("page"), env);
+  expect(response.status).toBe(424);
+  expect(await response.text()).toContain("源站已拒绝查询");
+});

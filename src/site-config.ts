@@ -23,9 +23,10 @@ export const ENKA_PROVIDERS = {
   page: "直连 · MicroGG网页JSON（HTTP）",
 } as const;
 export type EnkaProvider = keyof typeof ENKA_PROVIDERS;
-export const DEFAULT_ENKA_PROVIDER: EnkaProvider = "cloudflare-page";
+export const DEFAULT_ENKA_PROVIDER: EnkaProvider = "cloudflare";
+export const FALLBACK_ENKA_API_BASE = "https://enka-api.wyh827.workers.dev";
 export const isDiscouragedProvider = (provider: EnkaProvider) =>
-  provider !== "cloudflare-page" && provider !== "cloudflare";
+  provider !== "cloudflare";
 export const providerSource = (provider: EnkaProvider): EnkaSource =>
   provider === "cloudflare"
     ? "enka"
@@ -50,7 +51,7 @@ export function enkaApiUrl(
   const base =
     endpoint ||
     (import.meta.env.VITE_STATIC_HOST === "true"
-      ? "https://enka-api.wyh827.workers.dev"
+      ? FALLBACK_ENKA_API_BASE
       : "");
   return `${base}/api/enka/${uid}${source === "enka" ? "" : `?source=${source}`}`;
 }

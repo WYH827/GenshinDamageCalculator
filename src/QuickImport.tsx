@@ -2,6 +2,7 @@ import CharacterVisual from "./CharacterVisual";
 import EnkaProviderSelect from "./EnkaProviderSelect";
 import {
   DEFAULT_ENKA_PROVIDER,
+  ENKA_PROVIDERS,
   isProxiedProvider,
   providerSource,
   type EnkaProvider,
@@ -264,7 +265,9 @@ export default function QuickImport({
               setOfficialOpen(false);
             }}
           />
-          <p className="input-note">划线选项目前读取受限，仍可选择尝试。</p>
+          <p className="input-note">
+            划线选项当前读取受限，仍可选择尝试。当前可用性见下方接口说明。
+          </p>
           <Field label="原神UID">
             <input
               inputMode="numeric"
@@ -292,6 +295,19 @@ export default function QuickImport({
             仅返回公开展柜角色，请在游戏中开启“显示角色详情”。数据受接口缓存影响。
           </p>
           <p className="input-note">
+            {provider === "cloudflare" &&
+              "当前默认使用Cloudflare转发Enka官方。"}
+            {provider === "cloudflare-page" &&
+              "该转发Worker当前未提供MicroGG网页JSON路由，请改用Cloudflare转发Enka官方。"}
+            {provider === "cloudflare-microgg" &&
+              "MicroGG API当前返回409，转发也无法读取，请改用其它来源。"}
+            {provider === "microgg" &&
+              "MicroGG API当前返回424，请改用Cloudflare转发Enka官方。"}
+            {provider === "enka" &&
+              "Enka官方接口可用，但浏览器跨域限制可能阻止直接读取；在线版推荐选Cloudflare转发Enka官方。"}
+            {provider === "page" &&
+              "MicroGG网页JSON当前返回424，HTTPS网站也会拦截HTTP直连。"}
+            当前选择：{ENKA_PROVIDERS[provider]}，
             {isProxiedProvider(provider)
               ? "通过作者的Cloudflare接口读取"
               : "直接读取"}

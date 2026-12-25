@@ -71,7 +71,7 @@ GitHub Actions在主分支更新后自动校验预设、测试、构建和发布
 | Enka官方 | `https://enka.network/api/uid/{uid}/` |
 | MicroGG网页JSON | `http://enka.microgg.cn/u/{uid}/__data.json` |
 
-**默认使用Cloudflare转发Enka官方。** 当前 Enka官方直连上游可返回数据，但浏览器跨域限制可能阻止直连。MicroGG API 与 MicroGG网页JSON 均返回 424，当前旧转发 Worker 也未提供这两个新路由；这些受限选项以删除线标记，仍可选择尝试。三个转发选项都读取对应数据源，不自动切换来源；缓存、限流按来源分别处理。切换选项清空旧预览并取消旧请求，需重新点击「读取账号」。UID发送至所选数据源，转发时还会经过作者接口。三种数据均沿用单角色/四角色预览导入，失败时可使用官方JSON粘贴导入。
+**默认使用Cloudflare转发Enka官方。** 当前 Enka官方直连上游可返回数据，但浏览器跨域限制可能阻止直连。MicroGG API 与 MicroGG网页JSON 均返回 424，Cloudflare 三条路由已部署但 MicroGG 上游仍拒绝查询；这些受限选项以删除线标记，仍可选择尝试。三个转发选项都读取对应数据源，不自动切换来源；缓存、限流按来源分别处理。切换选项清空旧预览并取消旧请求，需重新点击「读取账号」。UID发送至所选数据源，转发时还会经过作者接口。三种数据均沿用单角色/四角色预览导入，失败时可使用官方JSON粘贴导入。
 
 Cloudflare转发MicroGG API的上游已改为 `http://profile.microgg.cn/api/uid/{uid}`，直连选项仍使用HTTPS。改用HTTP后525握手错误消失，但上游返回409；显式使用常见浏览器User-Agent后仍返回409。当前旧转发 Worker 仅确认 Enka官方路由可用，MicroGG 网页 JSON 路由未部署；遇到 409 或 424 时请改用 Cloudflare转发Enka官方或官方 JSON 粘贴。
 
